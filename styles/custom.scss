@@ -356,6 +356,41 @@ div.sourceCode {
   font-size: 0.88rem;
 }
 
+/* Model-adapter tabsets */
+.panel-tabset {
+  font-family: 'Inter', -apple-system, sans-serif;
+  margin: 1.4rem 0 1.8rem 0;
+}
+
+.panel-tabset .nav-tabs {
+  border-bottom: 1px solid var(--lab-border);
+  gap: 0.2rem;
+}
+
+.panel-tabset .nav-tabs .nav-link {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--lab-muted);
+  border: 1px solid transparent;
+  border-radius: 6px 6px 0 0;
+  padding: 0.48rem 0.9rem;
+}
+
+.panel-tabset .nav-tabs .nav-link.active {
+  color: var(--lab-accent);
+  background: var(--lab-surface);
+  border-color: var(--lab-border) var(--lab-border) transparent;
+  font-weight: 600;
+}
+
+.panel-tabset .tab-content {
+  background: var(--lab-surface);
+  border: 1px solid var(--lab-border);
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  padding: 1.15rem 1.25rem;
+}
+
 /* Footer */
 .nav-footer {
   font-size: 0.8rem;
