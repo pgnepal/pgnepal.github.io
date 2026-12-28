@@ -1,0 +1,32 @@
+---
+title: "About"
+subtitle: "Background, research philosophy, and how to get in touch."
+toc: false
+---
+
+I am **Prakash Giri**, a data scientist and independent systematic researcher focused on **applied machine learning, uncertainty quantification, and empirical decision systems**.
+
+My work sits at the intersection of statistical machine learning and real-world non-stationary systems — where textbook i.i.d. assumptions fail, tail events dominate averages, and clean engineering discipline matters as much as modeling elegance.
+
+### Research Principles
+
+1. **Statistical skepticism first.** Most apparent edge in finite samples disappears under point-in-time data hygiene, multiple-testing adjustments, and realistic friction.
+2. **Uncertainty beats point forecasts.** Knowing *when a model does not know* (via conformal calibration, regime diagnostics, and explicit abstention) is more durable than squeezing another 0.01 AUC on static benchmarks.
+3. **Fail-closed production engineering.** Every research pipeline should assume upstream data can go stale, distributions can shift overnight, and silent failures are the most expensive bugs.
+
+### What You Will (and Won't) Find Here
+
+- **You will find:** Deep dives into statistical ML, conformal calibration, evaluation design, reproducible Python/interactive simulations, and candid post-mortems in the [Research Graveyard](graveyard.qmd).
+- **You won't find:** Trade tips, unverified return claims, or proprietary production signals.
+
+### Contact
+
+- **GitHub:** [github.com/pgnepal](https://github.com/pgnepal)
+- **LinkedIn:** [linkedin.com](https://www.linkedin.com/) *(update with your profile URL)*
+- **Email:** *(add your preferred contact email)*
+
+---
+
+::: {.callout-note appearance="minimal"}
+**Disclaimer:** All articles, code snippets, and simulations published on this website are strictly personal research notes for educational and technical discussion. Nothing on this site constitutes financial, legal, or investment advice, nor an offer or solicitation to buy or sell any security or investment product.
+:::

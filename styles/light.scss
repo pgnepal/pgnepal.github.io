@@ -1,0 +1,28 @@
+/*-- scss:defaults --*/
+$body-bg: #FCFCFA;
+$body-color: #1B1F23;
+$link-color: #1B5368;
+$navbar-bg: rgba(252, 252, 250, 0.92);
+$navbar-fg: #1B1F23;
+$navbar-hl: #1B5368;
+$code-bg: #F3F4F2;
+
+/*-- scss:rules --*/
+:root {
+  --lab-bg: #FCFCFA;
+  --lab-surface: #F5F5F1;
+  --lab-border: #E3E5E1;
+  --lab-text: #1B1F23;
+  --lab-muted: #586069;
+  --lab-accent: #1B5368;
+  --lab-badge-bg: rgba(27, 83, 104, 0.09);
+}
+
+body {
+  background-color: var(--lab-bg);
+  color: var(--lab-text);
+}
+
+.navbar {
+  background-color: rgba(252, 252, 250, 0.92) !important;
+}

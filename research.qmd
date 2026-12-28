@@ -1,0 +1,17 @@
+---
+title: "Research"
+subtitle: "Long-form technical essays on statistical machine learning, non-stationary time series, and quantitative systems."
+toc: false
+listing:
+  contents: research
+  sort: "date desc"
+  type: default
+  categories: true
+  sort-ui: true
+  filter-ui: true
+  feed:
+    categories: [Applied ML, Quantitative Research, Systems]
+  fields: [date, title, description, reading-time, categories]
+  date-format: "YYYY-MM-DD"
+page-layout: full
+---

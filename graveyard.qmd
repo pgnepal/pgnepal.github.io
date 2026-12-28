@@ -1,0 +1,40 @@
+---
+title: "Research Graveyard"
+subtitle: "Hypotheses that looked compelling on paper and failed rigorous out-of-sample testing."
+toc: true
+---
+
+In applied machine learning and quantitative research, **knowing what fails—and exactly *why* it fails—is often more valuable than a shiny new model**. Below is a running ledger of plausible ideas that broke under clean empirical validation.
+
+::: {.graveyard-entry}
+[NEGATIVE RESULT]{.lab-badge} [DISTRIBUTION SKEW]{.lab-badge}
+
+### 01. Applying Left-Tail Risk Vetoes (`q05`) to Positively Skewed Processes
+**Hypothesis:** Train a probabilistic model to estimate the 5th-percentile worst-case outcome (`q05`) and reject the "riskiest" decile of entries to reduce drawdowns.
+
+**Why it failed:** When a process is **positively skewed** (small bounded losses, rare large right-tail outcomes), high volatility is strongly coupled with right-tail convexity. A risk-averse `q05` model systematically labels the highest-convexity candidates as "most dangerous" and vetoes them, collapsing right-tail expectancy while keeping low-volatility noise.
+
+**Durable rule:** Tail-risk vetoes belong on **negatively skewed** setups (where rare crashes dominate), not on positively skewed processes where hard stops already truncate the left tail.
+:::
+
+::: {.graveyard-entry}
+[NEGATIVE RESULT]{.lab-badge} [PORTFOLIO RISK]{.lab-badge}
+
+### 02. Raw Correlation Caps During Macro Volatility Shocks
+**Hypothesis:** Cap portfolio exposure per correlated cluster using rolling 20-day raw pairwise correlations to avoid hidden theme concentration.
+
+**Why it failed:** Immediately after a broad market selloff, beta dominates every asset's variance. Pairwise correlations across completely unrelated sectors temporarily spike above `0.75`, causing the cluster cap to mistake the entire universe for a single bet and starve the portfolio of exposure right at V-bottom recoveries.
+
+**Durable rule:** Residualize asset returns against the broad market factor *before* computing correlation clusters, and pair volatility brakes with an explicit breadth-recovery release.
+:::
+
+::: {.graveyard-entry}
+[NEGATIVE RESULT]{.lab-badge} [CAPACITY / OPPORTUNITY COST]{.lab-badge}
+
+### 03. Adding Positive-EV Sub-Strategies Inside Fixed-Slot Portfolios
+**Hypothesis:** Any sub-strategy with positive standalone expected value (`E[R] > 0`) should improve overall portfolio compounding when added to an existing system.
+
+**Why it failed:** Under a fixed capital or slot constraint, low-expectancy, high-turnover trades **displace** high-convexity opportunities. Even when the secondary sleeve had a positive win rate and positive standalone PnL, tying up finite slots materially reduced total portfolio CAGR.
+
+**Durable rule:** Never evaluate a sleeve in isolation when capacity is bounded; measure *marginal portfolio contribution net of displacement*, and restrict lower-expectancy sleeves to genuinely idle capital.
+:::

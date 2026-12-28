@@ -1,0 +1,70 @@
+project:
+  type: website
+  output-dir: _site
+  render:
+    - "*.qmd"
+    - "research/**/*.qmd"
+
+website:
+  title: "Prakash Giri"
+  description: "Applied machine learning, statistical rigor, and quantitative decision systems under uncertainty."
+  site-url: "https://pgnepal.github.io"
+  favicon: ""
+  page-navigation: false
+  back-to-top-navigation: true
+  bread-crumbs: false
+  navbar:
+    background: light
+    pinned: true
+    collapse-below: md
+    title: "Prakash Giri"
+    left:
+      - text: "Research"
+        href: research.qmd
+      - text: "Labs"
+        href: labs.qmd
+      - text: "Graveyard"
+        href: graveyard.qmd
+      - text: "About"
+        href: about.qmd
+    right:
+      - icon: github
+        href: https://github.com/pgnepal
+        aria-label: GitHub
+      - icon: linkedin
+        href: https://www.linkedin.com/
+        aria-label: LinkedIn
+      - icon: rss
+        href: research.xml
+        aria-label: RSS Feed
+  page-footer:
+    border: true
+    left: "© 2026 Prakash Giri"
+    center: "Research notes for educational discussion only — not investment advice or an offer of any security."
+    right:
+      - text: "RSS"
+        href: research.xml
+      - text: "About"
+        href: about.qmd
+
+format:
+  html:
+    theme:
+      light: [cosmo, styles/custom.scss, styles/light.scss]
+      dark: [darkly, styles/custom.scss, styles/dark.scss]
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    toc-title: "Contents"
+    code-copy: true
+    code-overflow: wrap
+    highlight-style: github
+    html-math-method: katex
+    smooth-scroll: true
+    link-external-newwindow: true
+    reference-location: margin
+    citation-location: margin
+    fig-cap-location: margin
+
+execute:
+  freeze: auto

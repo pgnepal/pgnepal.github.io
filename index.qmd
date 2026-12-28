@@ -1,0 +1,70 @@
+---
+pagetitle: "Prakash Giri — Applied ML & Quantitative Research"
+toc: false
+page-layout: article
+listing:
+  id: recent-research
+  contents: research
+  sort: "date desc"
+  type: default
+  categories: false
+  fields: [date, title, description, reading-time, categories]
+  date-format: "YYYY-MM-DD"
+  max-items: 5
+---
+
+::: {.lab-hero}
+::: {.lab-kicker}
+Independent Research Notes
+:::
+
+# Applied Machine Learning & Decision Systems Under Uncertainty
+
+I am **Prakash Giri** — a data scientist and systematic researcher writing on statistical machine learning in non-stationary environments, empirical quantitative market structure, and fail-closed production engineering.
+
+::: {.lab-actions}
+[Read Research Notes](research.qmd){.lab-btn-primary}
+[Explore Labs](labs.qmd){.lab-btn-secondary}
+[View Research Graveyard](graveyard.qmd){.lab-btn-secondary}
+:::
+:::
+
+## Recent Research
+
+::: {#recent-research}
+:::
+
+## Core Research Pillars
+
+::: {.pillar-grid}
+::: {.pillar-card}
+::: {.pillar-num}
+01 / UNCERTAINTY
+:::
+### Applied ML & Calibration
+Conformal prediction, distribution-free uncertainty quantification, tabular foundation models, and out-of-distribution diagnostics when textbook i.i.d. assumptions break.
+:::
+
+::: {.pillar-card}
+::: {.pillar-num}
+02 / EMPIRICAL MARKETS
+:::
+### Quantitative Structure
+Point-in-time data hygiene, multiple-testing corrections (Deflated Sharpe), residualized correlation clustering, and capacity-aware portfolio mechanics.
+:::
+
+::: {.pillar-card}
+::: {.pillar-num}
+03 / RESILIENCE
+:::
+### Fail-Closed Systems
+Promotion gates, drift detection, execution transaction-cost analysis, and deterministic engineering patterns that prevent silent failure in live pipelines.
+:::
+:::
+
+::: {.subscribe-box}
+### Follow Future Research Notes
+I publish 1–2 long-form technical notes per month — covering statistical methodology, reproducible code, and honest negative results. No hype, no daily noise.
+
+Subscribe via [RSS](research.xml) or connect on [LinkedIn](https://www.linkedin.com/) and [GitHub](https://github.com/pgnepal). *(Ready for a Buttondown or Substack embed whenever you add your newsletter URL.)*
+:::

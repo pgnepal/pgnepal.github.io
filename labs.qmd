@@ -1,0 +1,39 @@
+---
+title: "Labs & Open Source"
+subtitle: "Non-proprietary statistical utilities, evaluation harnesses, and interactive simulations."
+toc: false
+---
+
+All public tooling here focuses strictly on **evaluation rigor, calibration, and risk infrastructure** — reusable statistical plumbing independent of any proprietary signal or live strategy.
+
+::: {.pillar-grid}
+::: {.pillar-card}
+::: {.pillar-num}
+LAB 01 · INTERACTIVE
+:::
+### Conformal Drift Simulator
+Browser-native ObservableJS lab comparing parametric Gaussian intervals, static Split CQR, and Adaptive Conformal Inference (`ACI`) under sudden variance shocks.
+
+[Open inside Note #01 →](research/01-split-conformal-non-stationarity/index.qmd#interactive-simulator)
+:::
+
+::: {.pillar-card}
+::: {.pillar-num}
+LAB 02 · PLANNED OPEN SOURCE
+:::
+### `quant-promotion-gates`
+Lightweight Python toolkit for deterministic research hygiene: global-trial Deflated Sharpe (`DSR`), `Ex-Top-5` outlier stripping, doubled-friction stress checks, and paper-vs-backtest bootstrap drift tests.
+
+*Status: Scoping clean public package.*
+:::
+
+::: {.pillar-card}
+::: {.pillar-num}
+LAB 03 · PLANNED OPEN SOURCE
+:::
+### Residualized Cluster Risk
+Factor-neutral correlation clustering (`Stock - Beta × Market`) with Ledoit-Wolf shrinkage to prevent false portfolio freezes during macro volatility shocks.
+
+*Status: Extracting standalone NumPy/SciPy module.*
+:::
+:::

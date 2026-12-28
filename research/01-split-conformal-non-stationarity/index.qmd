@@ -1,0 +1,473 @@
+---
+title: "Split Conformal Prediction Under Non-Stationarity"
+subtitle: "Why standard prediction intervals silently break under regime shifts—and how Split CQR plus Adaptive Conformal Inference restore empirical coverage."
+author: "Prakash Giri"
+date: "2026-12-28"
+categories: [Applied ML, Uncertainty, Time Series]
+description: "Distribution-free uncertainty quantification when exchangeability fails: math, interactive browser simulation, and production Python implementation."
+---
+
+> **Note #01 · Summary.** Standard machine learning models produce confident point predictions and fragile uncertainty estimates. Even well-tuned quantile models silently lose coverage when real-world variance or regimes shift. Combining **Split Conformalized Quantile Regression (`CQR`)** with **Adaptive Conformal Inference (`ACI`)** turns uncertainty calibration into a lightweight, distribution-free feedback loop that self-corrects online.
+
+## 1. The Silent Failure of Textbook Prediction Intervals
+
+In production machine learning—whether forecasting demand, pricing credit risk, or modeling financial returns—the most dangerous error is rarely a slightly inaccurate point forecast. It is an **uncalibrated uncertainty band** that convinces a downstream decision system that a tail event is "a 4-sigma impossibility" right as a regime shift hits.
+
+Three common failure modes show up repeatedly in practice:
+
+1. **Parametric residual bands** ($\hat{y} \pm z_{1-\alpha/2}\,\hat{\sigma}$) assume homoscedastic, Gaussian errors—both violated in heavy-tailed, clustered-volatility systems.
+2. **Pinball-loss quantile models** (e.g., quantile GBDTs or neural quantile heads) adapt to heteroscedasticity, but their finite-sample intervals frequently **undercover out-of-sample** because tree splits overfit the training tails.
+3. **Static post-hoc calibration** fixes finite-sample overfitting on i.i.d. data, yet quietly collapses the moment the underlying variance regime changes.
+
+::: {.column-margin}
+**Rule of thumb:** Never judge an uncertainty model by its in-sample coverage. Even regularized gradient-boosted quantile models targeting `90%` coverage routinely deliver `74%–82%` coverage out-of-sample on non-stationary tabular series.
+:::
+
+---
+
+## 2. Split Conformalized Quantile Regression (`CQR`)
+
+Conformal prediction (Vovk et al.) provides a remarkably clean finite-sample guarantee without assuming Gaussianity or knowing the true noise distribution.
+
+Suppose we hold out a clean calibration set $\mathcal{I}_{\text{cal}} = \{(X_i, Y_i)\}_{i=1}^{n}$ that was **never used to fit the base model**. In **Split CQR** (Romano, Patterson & Candès, 2019), we first train any base model—GBDT, linear quantile model, neural net, or tabular foundation model—to output raw lower and upper quantile estimates $\hat{q}_{\alpha/2}(x)$ and $\hat{q}_{1-\alpha/2}(x)$.
+
+For every calibration point $i \in \mathcal{I}_{\text{cal}}$, compute the **signed nonconformity score**:
+
+$$
+E_i = \max\!\Big(\hat{q}_{\alpha/2}(X_i) - Y_i,\;\; Y_i - \hat{q}_{1-\alpha/2}(X_i)\Big)
+$$
+
+Notice the geometry of $E_i$:
+
+- If $Y_i$ falls **outside** the raw quantile band, $E_i > 0$ measures exactly how far outside it missed.
+- If $Y_i$ falls **strictly inside** the raw band, $E_i \le 0$ measures how much slack the interval had.
+
+Let $\hat{Q}_{1-\alpha}$ be the $\lceil (1-\alpha)(n+1) \rceil / n$ empirical quantile of $\{E_i\}_{i \in \mathcal{I}_{\text{cal}}}$. For any new observation $X_{n+1}$, the conformalized prediction interval is simply:
+
+$$
+\hat{C}_{\text{CQR}}(X_{n+1}) = \Big[\hat{q}_{\alpha/2}(X_{n+1}) - \hat{Q}_{1-\alpha},\;\; \hat{q}_{1-\alpha/2}(X_{n+1}) + \hat{Q}_{1-\alpha}\Big]
+$$
+
+**Finite-sample guarantee.** If $(X_1, Y_1), \dots, (X_{n+1}, Y_{n+1})$ are **exchangeable**, then for *any* underlying distribution and *any* base quantile estimator (even a misspecified one!):
+
+$$
+1 - \alpha \;\le\; \mathbb{P}\!\Big(Y_{n+1} \in \hat{C}_{\text{CQR}}(X_{n+1})\Big) \;\le\; 1 - \alpha + \frac{1}{n + 1}
+$$
+
+::: {.column-margin}
+**Why CQR beats standard residual conformal:** Plain split conformal uses $E_i = |Y_i - \hat{\mu}(X_i)|$, which produces a *constant-width* band across all $x$. `CQR` inherits the local heteroscedasticity of $\hat{q}(x)$ while using $\hat{Q}_{1-\alpha}$ purely as a finite-sample additive correction.
+:::
+
+---
+
+## 3. What Happens When Exchangeability Breaks?
+
+Real-world time series are **not exchangeable**. Volatility clusters, macro regimes flip, and sensor or customer distributions drift.
+
+When the true error scale jumps by $2.5\times$ at time $t_{\text{shock}}$, a static calibration quantile $\hat{Q}_{1-\alpha}$ computed from calm historical data becomes instantly stale. Empirical coverage plunges far below $1 - \alpha$—precisely when accurate risk bounds matter most.
+
+### The Online Fix: Adaptive Conformal Inference (`ACI`)
+
+Gibbs & Candès (2021) introduced an elegant, zero-assumption fix: treat the target miscoverage rate $\alpha_t$ as a **dynamic control variable** updated online after every realized outcome $Y_t$:
+
+$$
+\text{err}_t = \mathbb{1}\!\Big\{Y_t \notin \hat{C}_t(X_t)\Big\}
+$$
+
+$$
+\alpha_{t+1} = \alpha_t + \gamma\big(\alpha - \text{err}_t\big)
+$$
+
+where $\gamma > 0$ is the adaptation step size (typically $0.01 \le \gamma \le 0.08$), and $\hat{Q}_{1-\alpha_t}$ is recomputed over a rolling window of recent nonconformity scores.
+
+- **When a shock hits** and consecutive misses occur ($\text{err}_t = 1$), $\alpha_{t+1}$ shrinks immediately—pushing $1 - \alpha_{t+1}$ toward $1$ and **widening the interval** until coverage stabilizes.
+- **When volatility subsides** and every point lands inside the band ($\text{err}_t = 0$), $\alpha_{t+1}$ gradually rises—**tightening the band** back to avoid wasting width.
+
+Even under *arbitrary adversarial distribution shift* (zero exchangeability assumptions!), long-run average miscoverage is provably bounded around $\alpha$:
+
+$$
+\left|\frac{1}{T}\sum_{t=1}^{T}\text{err}_t - \alpha\right| \le \frac{\max(\alpha_1,\, 1-\alpha_1) + \gamma}{T\,\gamma}
+$$
+
+---
+
+## 4. Interactive Simulator: Watch Regime Shifts Break Static Bands {#interactive-simulator}
+
+Use the sliders below to inject a sudden volatility regime shift at $t = 90$ and compare three methods in real time:
+
+1. **Static Parametric (Gaussian)** — fitted on calm pre-shock residuals.
+2. **Static Split Conformal** — calibrated on a fixed pre-shock holdout ($\gamma = 0$).
+3. **Adaptive Conformal (`ACI`)** — rolling nonconformity window + online $\alpha_t$ feedback loop.
+
+::: {.ojs-panel}
+::: {.ojs-panel-title}
+Interactive Lab · Conformal Calibration Under Volatility Shock
+:::
+
+```{ojs}
+//| echo: false
+viewof targetCoverage = Inputs.range([0.75, 0.95], {
+  value: 0.90,
+  step: 0.01,
+  label: "Target coverage (1 - α)"
+})
+
+viewof shockMult = Inputs.range([1.0, 3.5], {
+  value: 2.5,
+  step: 0.1,
+  label: "Volatility shock at t = 90 (×)"
+})
+
+viewof gamma = Inputs.range([0.00, 0.10], {
+  value: 0.04,
+  step: 0.005,
+  label: "ACI learning rate (γ)"
+})
+
+viewof calWindow = Inputs.range([25, 80], {
+  value: 50,
+  step: 5,
+  label: "Rolling calibration window"
+})
+```
+
+```{ojs}
+//| echo: false
+sim = {
+  // Deterministic PRNG (Mulberry32) so slider comparisons are clean
+  function mulberry32(seed) {
+    return function() {
+      let t = (seed += 0x6D2B79F5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rng = mulberry32(4207);
+  function randn() {
+    const u1 = Math.max(rng(), 1e-12);
+    const u2 = rng();
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  }
+  function quantile(arr, q) {
+    if (arr.length === 0) return 0;
+    const sorted = [...arr].sort((a, b) => a - b);
+    const clamped = Math.min(Math.max(q, 0), 1);
+    const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(clamped * (sorted.length + 1)) - 1));
+    return sorted[idx];
+  }
+
+  const T = 220;
+  const shockStart = 90;
+  const shockEnd = 165;
+  const alpha = 1 - targetCoverage;
+
+  // Approximate normal z-score for static parametric baseline
+  const zMap = {
+    0.75: 1.150, 0.80: 1.282, 0.85: 1.440, 0.90: 1.645, 0.95: 1.960
+  };
+  function normQuantile(p) {
+    // Rational approximation (Abramowitz-Stegun) for upper tail
+    const a1 = -39.6968302866538, a2 = 220.946098424521, a3 = -275.928510446969;
+    const a4 = 138.357751867269, a5 = -30.6647980661472, a6 = 2.50662827745924;
+    const b1 = -54.4760987982241, b2 = 161.585836858041, b3 = -155.698979859887;
+    const b4 = 66.8013118877197, b5 = -13.2806815528857;
+    const c1 = -0.00778489400243029, c2 = -0.322396458041136, c3 = -2.40075827716184;
+    const c4 = -2.54973253934373, c5 = 4.37466414146497, c6 = 2.93816398269878;
+    const d1 = 0.00778469570904146, d2 = 0.32246712907004, d3 = 2.445134137143, d4 = 3.75440866190742;
+    const pLow = 0.02425, pHigh = 1 - pLow;
+    let q, r;
+    if (p < pLow) {
+      q = Math.sqrt(-2 * Math.log(p));
+      return (((((c1*q+c2)*q+c3)*q+c4)*q+c5)*q+c6) / ((((d1*q+d2)*q+d3)*q+d4)*q+1);
+    } else if (p <= pHigh) {
+      q = p - 0.5;
+      r = q * q;
+      return (((((a1*r+a2)*r+a3)*r+a4)*r+a5)*r+a6)*q / (((((b1*r+b2)*r+b3)*r+b4)*r+b5)*r+1);
+    } else {
+      q = Math.sqrt(-2 * Math.log(1 - p));
+      return -(((((c1*q+c2)*q+c3)*q+c4)*q+c5)*q+c6) / ((((d1*q+d2)*q+d3)*q+d4)*q+1);
+    }
+  }
+  const z = normQuantile(1 - alpha / 2);
+
+  // Generate heavy-tailed heteroscedastic time series with regime shock
+  const series = [];
+  for (let t = 0; t < T; t++) {
+    const mu = 1.6 * Math.sin(t / 19);
+    const localScale = 0.85 + 0.35 * Math.abs(Math.cos(t / 13));
+    const regimeMult = (t >= shockStart && t < shockEnd)
+      ? shockMult
+      : (t >= shockEnd ? 1.25 : 1.0);
+    // Occasional Student-t-like jump (fat tail)
+    const jump = rng() < 0.06 ? (randn() * 1.9) : 0;
+    const eps = (randn() + jump) * localScale * regimeMult;
+    const y = mu + eps;
+    // Base model captures mean + rough pre-shock local scale, but underestimates tails & shock
+    const qLowRaw = mu - 0.85 * z * localScale;
+    const qHighRaw = mu + 0.85 * z * localScale;
+    const score = Math.max(qLowRaw - y, y - qHighRaw);
+    series.push({ t, mu, y, localScale, qLowRaw, qHighRaw, score });
+  }
+
+  // Static baselines calibrated on initial warm-up [0, 50)
+  const warmup = series.slice(0, 50);
+  const trainStd = Math.sqrt(warmup.reduce((s, d) => s + (d.y - d.mu) ** 2, 0) / warmup.length);
+  const staticQ = quantile(warmup.map(d => d.score), 1 - alpha);
+
+  // Run online evaluation for t >= 50
+  let alphaT = alpha;
+  const rows = [];
+  for (let t = 50; t < T; t++) {
+    const d = series[t];
+
+    // 1. Static Parametric Gaussian
+    const pLow = d.mu - z * trainStd;
+    const pHigh = d.mu + z * trainStd;
+    const pCov = (d.y >= pLow && d.y <= pHigh) ? 1 : 0;
+
+    // 2. Static Split CQR
+    const sLow = d.qLowRaw - staticQ;
+    const sHigh = d.qHighRaw + staticQ;
+    const sCov = (d.y >= sLow && d.y <= sHigh) ? 1 : 0;
+
+    // 3. Adaptive Conformal Inference (ACI) over rolling window
+    const hist = series.slice(Math.max(0, t - calWindow), t).map(r => r.score);
+    const qEff = alphaT <= 0.002
+      ? Math.max(...hist) * 1.15
+      : quantile(hist, 1 - alphaT);
+    const aLow = d.qLowRaw - qEff;
+    const aHigh = d.qHighRaw + qEff;
+    const aCov = (d.y >= aLow && d.y <= aHigh) ? 1 : 0;
+
+    // Update alpha_t online
+    const errT = 1 - aCov;
+    alphaT = Math.min(0.50, Math.max(0.001, alphaT + gamma * (alpha - errT)));
+
+    rows.push({
+      t, y: d.y, mu: d.mu,
+      pLow, pHigh, pCov,
+      sLow, sHigh, sCov,
+      aLow, aHigh, aCov,
+      alphaT
+    });
+  }
+
+  // Rolling 30-step empirical coverage
+  const rollWin = 30;
+  const rollRows = [];
+  for (let i = rollWin - 1; i < rows.length; i++) {
+    const slice = rows.slice(i - rollWin + 1, i + 1);
+    const avg = (key) => slice.reduce((acc, r) => acc + r[key], 0) / slice.length;
+    rollRows.push({ t: rows[i].t, method: "Static Parametric", cov: avg("pCov") });
+    rollRows.push({ t: rows[i].t, method: "Static Split CQR", cov: avg("sCov") });
+    rollRows.push({ t: rows[i].t, method: "Adaptive Conformal (ACI)", cov: avg("aCov") });
+  }
+
+  const shockRows = rows.filter(r => r.t >= shockStart && r.t < shockEnd);
+  const mean = (arr, fn) => arr.reduce((s, d) => s + fn(d), 0) / arr.length;
+
+  return {
+    rows,
+    rollRows,
+    shockStart,
+    shockEnd,
+    metrics: {
+      paramShock: mean(shockRows, r => r.pCov),
+      staticShock: mean(shockRows, r => r.sCov),
+      aciShock: mean(shockRows, r => r.aCov),
+      aciAll: mean(rows, r => r.aCov),
+      aciWidth: mean(shockRows, r => r.aHigh - r.aLow),
+      paramWidth: mean(shockRows, r => r.pHigh - r.pLow)
+    }
+  };
+}
+```
+
+```{ojs}
+//| echo: false
+html`
+<div class="kpi-strip">
+  <div class="kpi-box">
+    <div class="kpi-label">Target Coverage</div>
+    <div class="kpi-value">${(targetCoverage * 100).toFixed(1)}%</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Shock Coverage · Parametric</div>
+    <div class="kpi-value" style="color: #C94A4A;">${(sim.metrics.paramShock * 100).toFixed(1)}%</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Shock Coverage · Static CQR</div>
+    <div class="kpi-value" style="color: #C98A2C;">${(sim.metrics.staticShock * 100).toFixed(1)}%</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Shock Coverage · Adaptive (ACI)</div>
+    <div class="kpi-value" style="color: #1F7A6E;">${(sim.metrics.aciShock * 100).toFixed(1)}%</div>
+  </div>
+</div>
+`
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 290,
+  marginLeft: 44,
+  marginRight: 16,
+  marginTop: 22,
+  style: { background: "transparent", fontSize: "12px" },
+  x: { label: "Time step (t)" },
+  y: { label: "Observed value y_t", grid: true },
+  marks: [
+    Plot.rect([{ x1: sim.shockStart, x2: sim.shockEnd }], {
+      x1: "x1", x2: "x2", y1: -100, y2: 100,
+      fill: "#C94A4A", fillOpacity: 0.07, clip: true
+    }),
+    Plot.areaY(sim.rows, {
+      x: "t", y1: "aLow", y2: "aHigh",
+      fill: "#1F7A6E", fillOpacity: 0.18
+    }),
+    Plot.lineY(sim.rows, { x: "t", y: "aLow", stroke: "#1F7A6E", strokeWidth: 1.4 }),
+    Plot.lineY(sim.rows, { x: "t", y: "aHigh", stroke: "#1F7A6E", strokeWidth: 1.4 }),
+    Plot.lineY(sim.rows, { x: "t", y: "pLow", stroke: "#C94A4A", strokeDasharray: "4,3", strokeWidth: 1.1, strokeOpacity: 0.75 }),
+    Plot.lineY(sim.rows, { x: "t", y: "pHigh", stroke: "#C94A4A", strokeDasharray: "4,3", strokeWidth: 1.1, strokeOpacity: 0.75 }),
+    Plot.dot(sim.rows, {
+      x: "t", y: "y", r: 2.6,
+      fill: d => d.aCov ? "#1F7A6E" : "#C94A4A",
+      fillOpacity: 0.85
+    }),
+    Plot.ruleX([sim.shockStart], { stroke: "#C94A4A", strokeDasharray: "3,3", strokeOpacity: 0.8 }),
+    Plot.text([{ t: sim.shockStart + 2, label: "Volatility shock →" }], {
+      x: "t", frameAnchor: "top", dy: 6, text: "label", textAnchor: "start", fill: "#C94A4A", fontSize: 11
+    })
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 215,
+  marginLeft: 44,
+  marginRight: 16,
+  marginTop: 18,
+  style: { background: "transparent", fontSize: "12px" },
+  x: { label: "Time step (t)" },
+  y: { label: "Rolling 30-step coverage", domain: [0.35, 1.02], grid: true, tickFormat: d => `${Math.round(d * 100)}%` },
+  color: {
+    legend: true,
+    domain: ["Adaptive Conformal (ACI)", "Static Split CQR", "Static Parametric"],
+    range: ["#1F7A6E", "#C98A2C", "#C94A4A"]
+  },
+  marks: [
+    Plot.ruleY([targetCoverage], { stroke: "currentColor", strokeDasharray: "4,4", strokeOpacity: 0.65 }),
+    Plot.ruleX([sim.shockStart], { stroke: "#C94A4A", strokeDasharray: "3,3", strokeOpacity: 0.6 }),
+    Plot.lineY(sim.rollRows, { x: "t", y: "cov", stroke: "method", strokeWidth: 2 })
+  ]
+})
+```
+
+*Try dragging **ACI learning rate ($\gamma$)** down to `0.00` to verify how static conformal behaves vs. $\gamma \approx 0.04$. Notice how too-small $\gamma$ lags the shock, while too-large $\gamma$ causes width oscillation.*
+:::
+
+---
+
+## 5. Minimal Production Implementation (Pure NumPy)
+
+In practice, wrapping *any* base quantile estimator (LightGBM, CatBoost, Quantile Linear Regression, or a tabular foundation model) in Split `CQR` + `ACI` takes fewer than 50 lines of dependency-free Python:
+
+```python
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass, field
+import numpy as np
+
+
+@dataclass
+class AdaptiveSplitCQR:
+    """Online Split Conformalized Quantile Regression with ACI feedback."""
+
+    alpha: float = 0.10
+    gamma: float = 0.04
+    window: int = 100
+    alpha_min: float = 0.005
+    alpha_max: float = 0.50
+    _scores: deque[float] = field(init=False)
+    _alpha_t: float = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._scores = deque(maxlen=self.window)
+        self._alpha_t = self.alpha
+
+    def calibrate_initial(
+        self,
+        y_cal: np.ndarray,
+        q_low_cal: np.ndarray,
+        q_high_cal: np.ndarray,
+    ) -> None:
+        """Seed rolling window from a strictly out-of-sample calibration split."""
+        scores = np.maximum(q_low_cal - y_cal, y_cal - q_high_cal)
+        self._scores.clear()
+        for s in scores[-self.window :]:
+            self._scores.append(float(s))
+        self._alpha_t = self.alpha
+
+    def current_margin(self) -> float:
+        if not self._scores:
+            raise RuntimeError("Call calibrate_initial() before predicting.")
+        arr = np.sort(np.asarray(self._scores, dtype=float))
+        n = len(arr)
+        q_level = np.clip(1.0 - self._alpha_t, 0.0, 1.0)
+        idx = int(np.clip(np.ceil(q_level * (n + 1)) - 1, 0, n - 1))
+        return float(arr[idx])
+
+    def predict_interval(self, q_low: float, q_high: float) -> tuple[float, float]:
+        margin = self.current_margin()
+        return q_low - margin, q_high + margin
+
+    def update(self, y_true: float, q_low: float, q_high: float) -> dict[str, float]:
+        """Update online alpha_t and rolling nonconformity score after y_true arrives."""
+        lo, hi = self.predict_interval(q_low, q_high)
+        err = 0.0 if (lo <= y_true <= hi) else 1.0
+
+        # Signed CQR nonconformity score for the realized outcome
+        score = float(max(q_low - y_true, y_true - q_high))
+        self._scores.append(score)
+
+        # Gibbs & Candes (2021) online feedback update
+        self._alpha_t = float(
+            np.clip(
+                self._alpha_t + self.gamma * (self.alpha - err),
+                self.alpha_min,
+                self.alpha_max,
+            )
+        )
+        return {"covered": 1.0 - err, "alpha_t": self._alpha_t, "margin": self.current_margin()}
+```
+
+---
+
+## 6. Four Rules for Deploying Conformal Intervals in Production
+
+1. **Respect temporal purge gaps before calibrating.**
+   If your target is a multi-step forward outcome (e.g., a 10-day or 20-day horizon), overlapping outcomes leak information across the train/calibration boundary. Insert a purge gap at least equal to the forecast horizon before computing calibration scores.
+2. **Never calibrate on in-context or in-sample predictions.**
+   This is an especially subtle trap with modern **tabular foundation models** (`TabPFN`, `TabICL`): if calibration rows sit inside the model's context prompt, nonconformity scores are artificially compressed and live intervals will undercover. Keep calibration strictly out-of-context.
+3. **Track *conditional* coverage, not just marginal coverage.**
+   A model can achieve `90%` average coverage by being `98%` accurate in calm markets and `55%` accurate during stress regimes. Monitor rolling coverage conditioned on high-volatility buckets and extreme predicted widths.
+4. **Match the conformal bound to the asymmetry of the decision.**
+   Lower-tail conformal bounds (`q05` / `q10`) are extraordinarily effective at **blocking catastrophic left-tail risk** in negatively skewed problems (mean reversion, credit defaults, inventory stockouts). Be far more careful applying risk-averse tail vetoes to **positively skewed** opportunities where right-tail convexity naturally co-occurs with wider short-term variance.
+
+::: {.column-margin}
+See [Research Graveyard #01](../../graveyard.qmd) for a concrete empirical breakdown of why applying `q05` vetoes to positively skewed setups backfires.
+:::
+
+---
+
+## References
+
+- Vovk, V., Gammerman, A., & Shafer, G. (2005). *Algorithmic Learning in a Random World*. Springer.
+- Romano, Y., Patterson, E., & Candès, E. J. (2019). *Conformalized Quantile Regression*. NeurIPS 2019.
+- Gibbs, I., & Candès, E. J. (2021). *Adaptive Conformal Inference Under Distribution Shift*. NeurIPS 2021.
+- Angelopoulos, A. N., & Bates, S. (2023). *Conformal Prediction: A Gentle Introduction*. Foundations and Trends in Machine Learning.
