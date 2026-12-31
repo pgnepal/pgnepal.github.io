@@ -1,24 +1,25 @@
 ---
 title: "About"
-subtitle: "Background, research philosophy, and independent scope."
+subtitle: "Industry data science background, core modeling focus, and research philosophy."
 toc: false
 ---
 
-I am **Prakash Giri**, a data scientist and independent systematic researcher based in **Chicago, IL**.
+I am **Prakash Giri**, a data scientist and applied statistician based in **Chicago, IL**, with deep industry experience designing and deploying **statistical learning, causal inference, and experimentation systems** at scale.
 
-My professional background spans **applied machine learning, statistical modeling, causal inference, and large-scale forecasting systems in production**. Alongside that work, my independent research explores how statistical learning behaves in non-stationary, heavy-tailed decision environments—where textbook i.i.d. assumptions fail, selection bias hides inside clean-looking pipelines, and risk engineering matters more than point-forecast complexity.
+Across years of production modeling work, a recurring theme stands out: **predictive accuracy on a static holdout split rarely guarantees good decisions.** Real-world interventions succeed or fail on causal identification, experimental rigor, calibrated uncertainty, and honest diagnostics when distributions shift. This site serves as my personal notebook exploring those foundations across data science and quantitative decision systems.
+
+### Core Modeling & Data Science Focus
+
+- **Causal Inference & Quasi-Experimentation:** Estimating treatment effects and heterogeneous uplift when randomized trials are expensive or infeasible—using Double/Debiased Machine Learning (`DML`), structural DAGs (separating confounders from colliders and mediators), difference-in-differences, synthetic controls, and permutation falsification tests.
+- **Experimentation & Sequential Testing:** High-sensitivity online and offline experimental design, pre-exposure covariate variance reduction (`CUPED` / cross-fitted regression adjustment), interference/spillover diagnostics, and safe anytime-valid monitoring (`e-values` and ARL-calibrated `Page-CUSUM` detectors that eliminate continuous-peeking bias).
+- **Statistical Learning & Uncertainty Quantification:** Conformalized quantile regression (`Split CQR`, `ACI`), regularized gradient-boosted and Bayesian hierarchical modeling, tabular foundation models in small-sample regimes, and multi-stage exposure-bias mitigation.
+- **Empirical Forensics & Non-Stationary Decision Systems:** Point-in-time data hygiene, retrospective missingness/selection audits, global multiple-testing corrections (`DSR`), and fail-closed production guardrails.
 
 ### Research Principles
 
-1. **Statistical skepticism first.** Most apparent edge in finite samples disappears under point-in-time data forensics, cumulative multiple-testing adjustments, and realistic friction.
-2. **Uncertainty and sequential governance beat point forecasts.** Knowing *when a model does not know* (via conformal calibration, anytime-valid e-detectors, and explicit abstention) is more durable than squeezing marginal benchmark lift on static splits.
-3. **Causal clarity over black-box correlation.** Stripping common-factor confounders, guarding against exposure bias in multi-stage pipelines, and testing against permutation nulls prevents expensive mirages.
-4. **Fail-closed engineering.** Every empirical pipeline should assume upstream data can go stale, regimes can shift abruptly, and silent failures are the costliest bugs.
-
-### What You Will (and Won't) Find Here
-
-- **You will find:** Methodological deep dives into statistical ML, conformal calibration, causal & network diagnostics, interactive browser simulations, open-source evaluation utilities ([Labs](labs.qmd)), and candid post-mortems in the [Research Graveyard](graveyard.qmd).
-- **You won't find:** Trade tips, investment solicitation, return claims, or proprietary production signals.
+1. **Identification before complexity.** A simple estimator with a valid causal identification strategy or clean randomized design beats a deep model trained on confounded features.
+2. **Uncertainty and sequential governance beat point forecasts.** Knowing *when a model does not know*—and detecting calibration decay in real time without false-alarm inflation—is essential in production.
+3. **Treat apparent lift as an artifact until falsified.** Most fragile wins disappear under selection-bias audits, permutation nulls, and out-of-time validation.
 
 ### Links
 
@@ -28,5 +29,5 @@ My professional background spans **applied machine learning, statistical modelin
 ---
 
 ::: {.callout-note appearance="minimal"}
-**Independent Personal Research & Educational Disclaimer:** All essays, simulations, and open-source code published on this website represent independent personal research conducted outside any employer, utilizing synthetic benchmarks and public academic literature. Nothing on this site reflects the views, data, or systems of any past or current employer, nor does anything here constitute financial, legal, or investment advice or an offer or solicitation of any security.
+**Independent Personal Writing & Educational Disclaimer:** All essays, interactive simulations, and open-source code on this site are personal independent work utilizing synthetic benchmarks and public academic literature. They do not represent the views, proprietary methodologies, or data of any past or current employer, and nothing on this site constitutes financial, legal, or investment advice or an offer of any security.
 :::

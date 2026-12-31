@@ -1,5 +1,5 @@
 ---
-pagetitle: "Applied ML & Quantitative Decision Systems"
+pagetitle: "Causal Inference, Statistical Learning & Decision Systems"
 toc: false
 page-layout: article
 listing:
@@ -10,17 +10,17 @@ listing:
   categories: false
   fields: [date, title, description, reading-time, categories]
   date-format: "YYYY-MM-DD"
-  max-items: 8
+  max-items: 10
 ---
 
 ::: {.lab-hero}
 ::: {.lab-kicker}
-Independent Research Notes · Chicago, IL
+Statistical Learning · Causal Inference · Experimentation
 :::
 
-# Applied Machine Learning & Decision Systems Under Uncertainty
+# Rigorous Modeling & Decision Systems Under Uncertainty
 
-Long-form technical essays and interactive statistical labs on distribution-free uncertainty, causal inference, empirical market structure, and fail-closed engineering.
+Long-form technical essays and interactive browser labs on causal inference, large-scale experimentation, distribution-free uncertainty quantification, and non-stationary quantitative systems.
 
 ::: {.lab-actions}
 [Read Research Notes](research.qmd){.lab-btn-primary}
@@ -32,13 +32,13 @@ Long-form technical essays and interactive statistical labs on distribution-free
 ::: {.bio-strip}
 ::: {.bio-strip-header}
 [Prakash Giri]{.bio-strip-name}
-[Data Scientist & Independent Researcher · Chicago, IL]{.bio-strip-loc}
+[Data Science & Statistical Modeling · Chicago, IL]{.bio-strip-loc}
 :::
 
-I build production machine learning, causal inference, and forecasting systems—and write independently about what actually holds up when i.i.d. textbook assumptions meet noisy, non-stationary real-world regimes. All notes and open-source tools here are personal independent research.
+I am an industry data scientist with extensive experience building **statistical learning, causal inference, and large-scale experimentation systems** in production. Here I write independently about what actually holds up when textbook assumptions meet real-world confounding, non-stationarity, and noisy decision environments.
 
 ::: {.bio-strip-links}
-[About & Principles →](about.qmd)
+[Background & Focus Areas →](about.qmd)
 [GitHub (@pgnepal)](https://github.com/pgnepal)
 [RSS Feed](research.xml)
 :::
@@ -49,37 +49,37 @@ I build production machine learning, causal inference, and forecasting systems�
 ::: {#recent-research}
 :::
 
-## Core Research Pillars
+## Core Focus Areas
 
 ::: {.pillar-grid}
 ::: {.pillar-card}
 ::: {.pillar-num}
-01 / UNCERTAINTY & CAUSALITY
+01 / CAUSAL INFERENCE & EXPERIMENTATION
 :::
-### Applied ML & Calibration
-Conformal prediction, anytime-valid sequential monitoring, causal confounding diagnostics, and out-of-distribution guardrails when stationarity breaks.
-:::
-
-::: {.pillar-card}
-::: {.pillar-num}
-02 / EMPIRICAL MARKETS
-:::
-### Quantitative Structure
-Point-in-time data forensics, multiple-testing corrections (Deflated Sharpe), residualized precision graphs, and finite-capacity portfolio mechanics.
+### Causal Modeling & A/B Rigor
+Observational causal inference, Double Machine Learning (`DML`), confounder vs. collider structure, variance-reduced experimentation, and sequential Anytime-Valid testing.
 :::
 
 ::: {.pillar-card}
 ::: {.pillar-num}
-03 / RESILIENCE
+02 / STATISTICAL LEARNING
 :::
-### Fail-Closed Systems
-Promotion gates, drift kill-switches, execution friction accounting, and deterministic engineering patterns that prevent silent failure in production.
+### Uncertainty & Calibration
+Distribution-free conformal prediction (`CQR`, `ACI`), Bayesian & gradient-boosted ensembles, tabular foundation models, and exposure-bias diagnostics in multi-stage ML.
+:::
+
+::: {.pillar-card}
+::: {.pillar-num}
+03 / QUANTITATIVE SYSTEMS
+:::
+### Non-Stationary Decisions
+Point-in-time data forensics, multiple-testing corrections (Deflated Sharpe), fail-closed drift kill-switches, and finite-capacity decision mechanics.
 :::
 :::
 
 ::: {.subscribe-box}
 ### Follow Future Research Notes
-I publish 1–2 long-form technical notes per month—covering statistical methodology, reproducible Python/interactive simulations, and candid negative results.
+I publish 1–2 long-form technical notes per month—covering statistical learning, causal inference, experimental design, and reproducible simulations.
 
 Subscribe via [RSS](research.xml) or follow open-source releases on [GitHub](https://github.com/pgnepal).
 :::
