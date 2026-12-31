@@ -1,25 +1,26 @@
 ---
 title: "About"
-subtitle: "Background, research philosophy, and how to get in touch."
+subtitle: "Background, research philosophy, and independent scope."
 toc: false
 ---
 
-I am **Prakash Giri**, a data scientist and independent systematic researcher focused on **applied machine learning, uncertainty quantification, and empirical decision systems**.
+I am **Prakash Giri**, a data scientist and independent systematic researcher based in **Chicago, IL**.
 
-My work sits at the intersection of statistical machine learning and real-world non-stationary systems — where textbook i.i.d. assumptions fail, tail events dominate averages, and clean engineering discipline matters as much as modeling elegance.
+My professional background spans **applied machine learning, statistical modeling, causal inference, and large-scale forecasting systems in production**. Alongside that work, my independent research explores how statistical learning behaves in non-stationary, heavy-tailed decision environments—where textbook i.i.d. assumptions fail, selection bias hides inside clean-looking pipelines, and risk engineering matters more than point-forecast complexity.
 
 ### Research Principles
 
-1. **Statistical skepticism first.** Most apparent edge in finite samples disappears under point-in-time data hygiene, multiple-testing adjustments, and realistic friction.
-2. **Uncertainty beats point forecasts.** Knowing *when a model does not know* (via conformal calibration, regime diagnostics, and explicit abstention) is more durable than squeezing another 0.01 AUC on static benchmarks.
-3. **Fail-closed production engineering.** Every research pipeline should assume upstream data can go stale, distributions can shift overnight, and silent failures are the most expensive bugs.
+1. **Statistical skepticism first.** Most apparent edge in finite samples disappears under point-in-time data forensics, cumulative multiple-testing adjustments, and realistic friction.
+2. **Uncertainty and sequential governance beat point forecasts.** Knowing *when a model does not know* (via conformal calibration, anytime-valid e-detectors, and explicit abstention) is more durable than squeezing marginal benchmark lift on static splits.
+3. **Causal clarity over black-box correlation.** Stripping common-factor confounders, guarding against exposure bias in multi-stage pipelines, and testing against permutation nulls prevents expensive mirages.
+4. **Fail-closed engineering.** Every empirical pipeline should assume upstream data can go stale, regimes can shift abruptly, and silent failures are the costliest bugs.
 
 ### What You Will (and Won't) Find Here
 
-- **You will find:** Deep dives into statistical ML, conformal calibration, evaluation design, reproducible Python/interactive simulations, and candid post-mortems in the [Research Graveyard](graveyard.qmd).
-- **You won't find:** Trade tips, unverified return claims, or proprietary production signals.
+- **You will find:** Methodological deep dives into statistical ML, conformal calibration, causal & network diagnostics, interactive browser simulations, open-source evaluation utilities ([Labs](labs.qmd)), and candid post-mortems in the [Research Graveyard](graveyard.qmd).
+- **You won't find:** Trade tips, investment solicitation, return claims, or proprietary production signals.
 
-### Contact
+### Links
 
 - **GitHub:** [github.com/pgnepal](https://github.com/pgnepal)
 - **RSS Feed:** [pgnepal.github.io/research.xml](research.xml)
@@ -27,5 +28,5 @@ My work sits at the intersection of statistical machine learning and real-world 
 ---
 
 ::: {.callout-note appearance="minimal"}
-**Disclaimer:** All articles, code snippets, and simulations published on this website are strictly personal research notes for educational and technical discussion. Nothing on this site constitutes financial, legal, or investment advice, nor an offer or solicitation to buy or sell any security or investment product.
+**Independent Personal Research & Educational Disclaimer:** All essays, simulations, and open-source code published on this website represent independent personal research conducted outside any employer, utilizing synthetic benchmarks and public academic literature. Nothing on this site reflects the views, data, or systems of any past or current employer, nor does anything here constitute financial, legal, or investment advice or an offer or solicitation of any security.
 :::

@@ -1,5 +1,5 @@
 ---
-pagetitle: "Prakash Giri — Applied ML & Quantitative Research"
+pagetitle: "Applied ML & Quantitative Decision Systems"
 toc: false
 page-layout: article
 listing:
@@ -15,17 +15,32 @@ listing:
 
 ::: {.lab-hero}
 ::: {.lab-kicker}
-Independent Research Notes
+Independent Research Notes · Chicago, IL
 :::
 
 # Applied Machine Learning & Decision Systems Under Uncertainty
 
-I am **Prakash Giri** — a data scientist and systematic researcher writing on statistical machine learning in non-stationary environments, empirical quantitative market structure, and fail-closed production engineering.
+Long-form technical essays and interactive statistical labs on distribution-free uncertainty, causal inference, empirical market structure, and fail-closed engineering.
 
 ::: {.lab-actions}
 [Read Research Notes](research.qmd){.lab-btn-primary}
-[Explore Labs](labs.qmd){.lab-btn-secondary}
+[Explore Interactive Labs](labs.qmd){.lab-btn-secondary}
 [View Research Graveyard](graveyard.qmd){.lab-btn-secondary}
+:::
+:::
+
+::: {.bio-strip}
+::: {.bio-strip-header}
+[Prakash Giri]{.bio-strip-name}
+[Data Scientist & Independent Researcher · Chicago, IL]{.bio-strip-loc}
+:::
+
+I build production machine learning, causal inference, and forecasting systems—and write independently about what actually holds up when i.i.d. textbook assumptions meet noisy, non-stationary real-world regimes. All notes and open-source tools here are personal independent research.
+
+::: {.bio-strip-links}
+[About & Principles →](about.qmd)
+[GitHub (@pgnepal)](https://github.com/pgnepal)
+[RSS Feed](research.xml)
 :::
 :::
 
@@ -39,10 +54,10 @@ I am **Prakash Giri** — a data scientist and systematic researcher writing on 
 ::: {.pillar-grid}
 ::: {.pillar-card}
 ::: {.pillar-num}
-01 / UNCERTAINTY
+01 / UNCERTAINTY & CAUSALITY
 :::
 ### Applied ML & Calibration
-Conformal prediction, distribution-free uncertainty quantification, tabular foundation models, and out-of-distribution diagnostics when textbook i.i.d. assumptions break.
+Conformal prediction, anytime-valid sequential monitoring, causal confounding diagnostics, and out-of-distribution guardrails when stationarity breaks.
 :::
 
 ::: {.pillar-card}
@@ -50,7 +65,7 @@ Conformal prediction, distribution-free uncertainty quantification, tabular foun
 02 / EMPIRICAL MARKETS
 :::
 ### Quantitative Structure
-Point-in-time data hygiene, multiple-testing corrections (Deflated Sharpe), residualized correlation clustering, and capacity-aware portfolio mechanics.
+Point-in-time data forensics, multiple-testing corrections (Deflated Sharpe), residualized precision graphs, and finite-capacity portfolio mechanics.
 :::
 
 ::: {.pillar-card}
@@ -58,13 +73,13 @@ Point-in-time data hygiene, multiple-testing corrections (Deflated Sharpe), resi
 03 / RESILIENCE
 :::
 ### Fail-Closed Systems
-Promotion gates, drift detection, execution transaction-cost analysis, and deterministic engineering patterns that prevent silent failure in live pipelines.
+Promotion gates, drift kill-switches, execution friction accounting, and deterministic engineering patterns that prevent silent failure in production.
 :::
 :::
 
 ::: {.subscribe-box}
 ### Follow Future Research Notes
-I publish 1–2 long-form technical notes per month — covering statistical methodology, reproducible code, and honest negative results. No hype, no daily noise.
+I publish 1–2 long-form technical notes per month—covering statistical methodology, reproducible Python/interactive simulations, and candid negative results.
 
 Subscribe via [RSS](research.xml) or follow open-source releases on [GitHub](https://github.com/pgnepal).
 :::
