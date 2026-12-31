@@ -108,6 +108,16 @@ Compare independent `SUTVA` response models, unadjusted dense network regression
 
 [Launch EPD Network Lab →](research/10-encode-process-decode-causal-graphs/index.qmd#lab-epd-network)
 :::
+
+::: {.pillar-card}
+::: {.pillar-num}
+LAB 11 · EXPERIMENTATION & ALLOCATION
+:::
+### `CUPED` & The Optimizer's Curse
+Simulate cross-fitted ML variance reduction (`2.5×` A/B speedup) and watch greedy budget solvers chase noisy segments vs. Empirical-Bayes + LCB allocation.
+
+[Launch CUPED & Allocation Lab →](research/11-experimentation-cuped-optimizers-curse/index.qmd#lab-cuped-allocation)
+:::
 :::
 
 ## Open-Source Reference Packages

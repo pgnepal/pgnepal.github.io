@@ -10,7 +10,7 @@ listing:
   categories: false
   fields: [date, title, description, reading-time, categories]
   date-format: "YYYY-MM-DD"
-  max-items: 10
+  max-items: 12
 ---
 
 ::: {.lab-hero}

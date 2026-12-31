@@ -1,0 +1,418 @@
+---
+title: "From High-Sensitivity Experimentation to Robust Allocation: Cross-Fitted CUPED & The Optimizer's Curse"
+subtitle: "How cross-fitted ML variance reduction accelerates A/B tests 2.5× without the 9% coverage collapse of in-sample trees—and how data-driven Empirical-Bayes LCB allocation defeats the Optimizer's Curse."
+author: "Prakash Giri"
+date: "2026-12-31"
+categories: [Experimentation, Causal Inference, Optimization]
+description: "End-to-end math, interactive browser simulator, and Python benchmarks connecting cross-fitted ML-CUPED (MLRATE/CUPAC) to DerSimonian–Laird Empirical-Bayes budget allocation."
+---
+
+> **Note #11 · Summary.** High-stakes decision systems—promotional targeting, LTV investment, recommendation ranking, and budget allocation—depend on a two-stage pipeline: **estimate** incremental lift cleanly via randomized experiments, then **allocate** finite resources across heterogeneous segments. Both stages harbor subtle statistical traps. In Stage 1 (**Experimentation**), stratified cross-fitted machine-learning covariate adjustment (`ML-CUPED` / `MLRATE`) cuts sampling variance by **`59.6%` (`2.47×` sample-size speedup at $N = 4{,}000$)** while preserving nominal `95%` confidence-interval coverage (`94%` across 100 trials at $N = 600$), whereas fitting an expressive tree baseline *in-sample* collapses `95%` CI coverage to **`9%`**, and adjusting for a post-treatment descendant flips a **`+0.350` true ATE to `-0.386`**. In Stage 2 (**Constrained Optimization**), feeding unbiased segment point estimates directly into a concave budget solver triggers **Smith & Winkler's Optimizer's Curse**—over-predicting lift above even the omniscient oracle (`122.51` vs. `114.28`) while under-delivering out-of-sample (`108.86`, `-11.1%` disappointment). Optimizing **data-driven Empirical-Bayes shrunk, Lower-Confidence-Bound (`EB + LCB`)** curves recovers **`99.3%` of oracle efficiency (`113.43`)**. *(All benchmarks below are synthetic for methodological illustration.)*
+
+## 1. Stage 1: Variance-Reduced Experimentation (`CUPED`, `CUPAC` & `MLRATE`)
+
+In randomized controlled trials (online A/B tests, holdout campaigns, or geo/switchback experiments), heavy-tailed baseline heterogeneity frequently dwarfs the true Average Treatment Effect $\tau = \mathbb{E}[Y(1) - Y(0)]$.
+
+Deng et al. (2013) introduced **Controlled-experiment Using Pre-Experiment Data (`CUPED`)**: given any scalar prognostic baseline $Z_i$ determined **strictly prior to randomization** ($Z_i \perp D_i$), define the adjusted outcome:
+
+$$
+Y_i^{\text{adj}} \;=\; Y_i - \hat{\theta}\,(Z_i - \bar{Z}), \qquad \hat{\theta} \;=\; \frac{\widehat{\text{Cov}}(Y, Z)}{\widehat{\text{Var}}(Z)}
+$$
+
+Because randomization guarantees $\mathbb{E}[\bar{Z}_T - \bar{Z}_C] = 0$, the difference-in-means estimator on $Y_i^{\text{adj}}$ is consistent (with negligible $O(1/N)$ finite-sample $\hat{\theta}$-estimation bias; exactly unbiased for fixed $\theta$), and asymptotically shrinks variance by the squared within-arm prognostic correlation $\rho^2$:
+
+$$
+\text{Var}\!\left(\hat{\tau}_{\text{CUPED}}\right) \;\approx\; \text{Var}\!\left(\hat{\tau}_{\text{raw}}\right)\big(1 - \rho^2\big) \quad \Longrightarrow \quad \text{Effective Sample Speedup} \;\approx\; \frac{1}{1 - \rho^2}
+$$
+
+When nonlinear pre-exposure features $X_{\text{pre}} \in \mathbb{R}^p$ are available, generating $Z_i = \hat{g}^{(-k(i))}(X_{\text{pre}, i})$ via a cross-fitted ML model (`CUPAC`, Tang et al. 2020; `MLRATE`, Guo et al. 2021) substantially boosts $\rho^2$—**provided two strict statistical and causal rules are enforced**.
+
+### Two Production Traps That Corrupt `ML-CUPED`
+
+1. **The In-Sample Overfitting Trap (`9%` Coverage on a Nominal `95%` CI):**
+   Suppose an engineer fits an expressive tree ensemble $\hat{g}(X_{\text{pre}}) \approx Y$ *in-sample* on the experiment cohort (even omitting treatment $D$ from $X_{\text{pre}}$). Because $Y_i = \mu_0(X_{\text{pre}, i}) + \tau D_i + \varepsilon_i$, deep leaves partially memorize realized $(\tau D_i + \varepsilon_i)$ values on individual units. Subtracting $\hat{g}(X_{\text{pre}, i})$ then subtracts part of $\tau D_i$ itself (**attenuating $\hat{\tau}$ toward zero**) while artificially collapsing residual variance—wrecking confidence-interval coverage!
+   *Fix:* Generate $Z_i = \hat{g}^{(-k(i))}(X_{\text{pre}, i})$ via **treatment-stratified $K$-fold cross-fitting** (or fit $\hat{g}$ purely on pre-experiment historical cohorts prior to launch). Because $\hat{g}^{(-k(i))}$ is fit exclusively on out-of-fold units, $Z_i \perp D_i$ holds within fold $k$, and cross-fold dependence in standard Neyman / Huber–White standard errors vanishes asymptotically (Guo et al., 2021).
+2. **Post-Treatment Descendant Imbalance (Sign Reversal):**
+   If a feature pipeline refreshes continuously during the test and leaks a *post-exposure* behavioral metric $X_{\text{post}}$ influenced by $D_i$ ($\mathbb{E}[X_{\text{post}} \mid D = 1] - \mathbb{E}[X_{\text{post}} \mid D = 0] = \delta_D \ne 0$) into $Z$, randomization balance breaks! Subtracting $\theta(\bar{Z}_T - \bar{Z}_C)$ injects an asymptotic bias of $-\theta\,\delta_D$—capable of **reversing the sign of $\hat{\tau}$** even when $X_{\text{post}}$ has no causal effect on $Y$.
+
+::: {.column-margin}
+**Unequal splits & heterogeneity (`Lin, 2013`):** Under unequal treatment/control split ratios ($p_T \ne 0.5$) and heterogeneous treatment effects, interacting centered $Z_i - \bar{Z}$ with $D_i$ via OLS + Huber–White `HC2` standard errors guarantees asymptotic variance no larger than unadjusted difference-in-means.
+:::
+
+---
+
+## 2. Stage 2: From Estimated Lift to Constrained Allocation (The Optimizer's Curse)
+
+Suppose Stage 1 experiments yield unbiased segment response multipliers $\hat{a}_s = a_s + \xi_s$ with known standard errors $\sigma_s$ ($\mathbb{E}[\hat{a}_s] = a_s$, $\text{Var}(\xi_s) = \sigma_s^2$) across $s = 1, \dots, S$ segments, each exhibiting concave diminishing returns with scale $\kappa_s$:
+
+$$
+V_s(b_s;\, a_s) \;=\; a_s\,\kappa_s \log\!\left(1 + \frac{b_s}{\kappa_s}\right), \qquad \mathcal{B} = \left\{\mathbf{b} \ge \mathbf{0} : \sum_{s=1}^{S} b_s \le B\right\}
+$$
+
+By Karush–Kuhn–Tucker (`KKT`) optimality, maximizing $\sum_s V_s(b_s; \hat{a}_s)$ over $\mathcal{B}$ equates active marginal returns to shadow price $\nu > 0$ (**water-filling**):
+
+$$
+b_s^*(\hat{\mathbf{a}}) \;=\; \max\!\left(0,\; \kappa_s\!\left(\frac{\hat{a}_s}{\nu} - 1\right)\right)
+$$
+
+### Jensen's Inequality Proof of the Optimizer's Curse
+
+Define the maximized objective value $\Phi(\mathbf{u}) = \max_{\mathbf{b} \in \mathcal{B}} \sum_{s=1}^{S} u_s\,\kappa_s \log(1 + b_s / \kappa_s)$. Because $\Phi(\mathbf{u})$ is the **pointwise maximum of a family of functions linear in $\mathbf{u}$**, $\Phi$ is **convex** in $\mathbf{u}$. For any unbiased estimator $\mathbb{E}[\hat{\mathbf{a}}] = \mathbf{a}$, Jensen's inequality plus feasibility of $\mathbf{b}^*(\hat{\mathbf{a}}) \in \mathcal{B}$ immediately gives **Smith & Winkler (2006)'s Optimizer's Curse**:
+
+$$
+\mathbb{E}\!\left[\sum_{s=1}^{S} V_s\!\big(b_s^*(\hat{\mathbf{a}});\; \hat{a}_s\big)\right] \;\ge\; \Phi(\mathbf{a}) \;\ge\; \mathbb{E}\!\left[\sum_{s=1}^{S} V_s\!\big(b_s^*(\hat{\mathbf{a}});\; a_s\big)\right]
+$$
+
+Both inequalities become strict whenever estimation noise shifts $\mathbf{b}^*(\hat{\mathbf{a}}) \ne \mathbf{b}^*(\mathbf{a})$ with positive probability—most severely in thin, high-$\sigma_s$ niche segments that draw positive errors $\xi_s > 0$!
+
+### Data-Driven Empirical Bayes (`DerSimonian–Laird`) + `LCB` Penalty
+
+Without using any oracle hyperparameters, estimate between-segment variance $\hat{\tau}_0^2$ and grand prior mean $\hat{\mu}_0$ directly from $(\hat{\mathbf{a}}, \boldsymbol{\sigma})$ via method-of-moments (`DerSimonian–Laird`), shrink each segment with prior weight $1 - w_s = \sigma_s^2 / (\hat{\tau}_0^2 + \sigma_s^2)$ (which increases with $\sigma_s^2$), and apply a posterior lower-confidence penalty $\lambda \ge 0$:
+
+$$
+a_s^{\text{EB}} = w_s\,\hat{a}_s + (1 - w_s)\,\hat{\mu}_0, \quad w_s = \frac{\hat{\tau}_0^2}{\hat{\tau}_0^2 + \sigma_s^2}, \qquad a_s^{\text{robust}}(\lambda) = \max\!\big(0,\; a_s^{\text{EB}} - \lambda\,\tilde{\sigma}_s\big)
+$$
+
+where $\tilde{\sigma}_s = \sqrt{\frac{\hat{\tau}_0^2 \sigma_s^2}{\hat{\tau}_0^2 + \sigma_s^2}}$.
+
+---
+
+## 3. Interactive Lab: `CUPED` Speedup & Optimizer's Curse Solver {#lab-cuped-allocation}
+
+Adjust **Pre-Exposure Prognostic $R^2$** (Stage 1 variance reduction) and **Data-Driven EB / LCB Controls** (Stage 2 solver robustness) across `12` exchangeable segments of decreasing sample size (`S1` large/low-noise $\to$ `S12` thin/high-noise):
+
+::: {.ojs-panel}
+::: {.ojs-panel-title}
+Interactive Lab · Cross-Fitted CUPED Speedup & Data-Driven EB Allocation (120-Trial Mean)
+:::
+
+```{ojs}
+//| echo: false
+viewof progR2 = Inputs.range([0.00, 0.75], {
+  value: 0.60,
+  step: 0.05,
+  label: "Stage 1: Pre-exposure ML prognostic R² (CUPED)"
+})
+
+viewof lcbLambda = Inputs.range([0.00, 1.20], {
+  value: 0.50,
+  step: 0.10,
+  label: "Stage 2: Uncertainty penalty λ"
+})
+
+viewof useShrinkage = Inputs.toggle({
+  label: "Enable data-driven DerSimonian–Laird Empirical-Bayes shrinkage",
+  value: true
+})
+```
+
+```{ojs}
+//| echo: false
+allocSim = {
+  function mulberry32(seed) {
+    return function() {
+      let t = (seed += 0x6D2B79F5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rng = mulberry32(7701);
+  function randn() {
+    const u1 = Math.max(rng(), 1e-12);
+    const u2 = rng();
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  }
+
+  const S = 12;
+  const B = 100.0;
+  const scales = Array.from({ length: S }, (_, i) => 18.0 - (12.0 * i) / (S - 1));
+  // Exchangeable true multipliers (uncorrelated with segment noise rank)
+  const aTrue = [1.62, 1.38, 1.74, 1.29, 1.55, 1.41, 1.68, 1.26, 1.52, 1.34, 1.59, 1.32];
+  const baseSE = [0.10, 0.11, 0.13, 0.16, 0.21, 0.27, 0.36, 0.48, 0.62, 0.78, 0.96, 1.15];
+
+  const seEff = baseSE.map(s => s * Math.sqrt(1.0 - progR2));
+  const speedup = 1.0 / (1.0 - progR2);
+
+  // Scale-free bisection on [0, max(scores)]
+  function waterfill(scores) {
+    const pos = scores.map(v => Math.max(0, v));
+    const maxSc = Math.max(...pos);
+    if (maxSc <= 0) return Array(S).fill(0);
+    let lo = 0.0, hi = maxSc;
+    for (let it = 0; it < 60; it++) {
+      const mid = Math.max(1e-12, 0.5 * (lo + hi));
+      let sumB = 0;
+      for (let s = 0; s < S; s++) sumB += Math.max(0, (pos[s] * scales[s]) / mid - scales[s]);
+      if (sumB > B) lo = mid; else hi = mid;
+    }
+    const nu = Math.max(1e-12, hi);
+    return pos.map((sc, s) => Math.max(0, (sc * scales[s]) / nu - scales[s]));
+  }
+
+  // Data-driven DerSimonian-Laird Empirical Bayes estimated purely from observed (aHat, seEff)
+  function ebShrink(aHat, se) {
+    const invV = se.map(s => 1.0 / (s * s));
+    const sumInv = invV.reduce((a, b) => a + b, 0);
+    const sumInv2 = invV.reduce((a, b) => a + b * b, 0);
+    const muFix = aHat.reduce((acc, v, i) => acc + invV[i] * v, 0) / sumInv;
+    const qStat = aHat.reduce((acc, v, i) => acc + invV[i] * (v - muFix) ** 2, 0);
+    const tau2 = Math.max(0.0, (qStat - (S - 1)) / Math.max(1e-12, sumInv - sumInv2 / sumInv));
+
+    const wPrior = se.map(s => 1.0 / (tau2 + s * s));
+    const sumWP = wPrior.reduce((a, b) => a + b, 0);
+    const muHat = aHat.reduce((acc, v, i) => acc + wPrior[i] * v, 0) / sumWP;
+
+    return aHat.map((ah, i) => {
+      const s2 = se[i] * se[i];
+      const shrink = tau2 / Math.max(1e-12, tau2 + s2);
+      const eb = shrink * ah + (1.0 - shrink) * muHat;
+      const postSD = Math.sqrt((tau2 * s2) / Math.max(1e-12, tau2 + s2));
+      return Math.max(0.0, eb - lcbLambda * postSD);
+    });
+  }
+
+  function evalLift(budgets, mults) {
+    return budgets.reduce((acc, b, s) => acc + mults[s] * scales[s] * Math.log(1 + b / scales[s]), 0);
+  }
+
+  const bOracle = waterfill(aTrue);
+  const oracleLift = evalLift(bOracle, aTrue);
+
+  const nTrials = 120;
+  let sumGreedyPred = 0, sumGreedyReal = 0, sumRobustReal = 0;
+  const meanGreedyB = Array(S).fill(0);
+  const meanRobustB = Array(S).fill(0);
+
+  for (let rep = 0; rep < nTrials; rep++) {
+    const aHat = aTrue.map((a, s) => Math.max(0.0, a + randn() * seEff[s]));
+    const bGreedy = waterfill(aHat);
+    sumGreedyPred += evalLift(bGreedy, aHat);
+    sumGreedyReal += evalLift(bGreedy, aTrue);
+
+    const aScore = useShrinkage
+      ? ebShrink(aHat, seEff)
+      : aHat.map((ah, s) => Math.max(0.0, ah - lcbLambda * seEff[s]));
+    const bRobust = waterfill(aScore);
+    sumRobustReal += evalLift(bRobust, aTrue);
+
+    for (let s = 0; s < S; s++) {
+      meanGreedyB[s] += bGreedy[s] / nTrials;
+      meanRobustB[s] += bRobust[s] / nTrials;
+    }
+  }
+
+  const bars = [];
+  for (let s = 0; s < S; s++) {
+    bars.push({ seg: `S${s+1}`, policy: "1. Oracle", budget: bOracle[s] });
+    bars.push({ seg: `S${s+1}`, policy: "2. Greedy", budget: meanGreedyB[s] });
+    bars.push({ seg: `S${s+1}`, policy: "3. Selected Robust", budget: meanRobustB[s] });
+  }
+
+  const greedyPred = sumGreedyPred / nTrials;
+  const greedyReal = sumGreedyReal / nTrials;
+  const robustReal = sumRobustReal / nTrials;
+  const curseGap = (greedyReal / greedyPred) - 1.0;
+
+  return { speedup, oracleLift, greedyPred, greedyReal, robustReal, curseGap, bars };
+}
+```
+
+```{ojs}
+//| echo: false
+html`
+<div class="kpi-strip">
+  <div class="kpi-box">
+    <div class="kpi-label">CUPED Sample Speedup</div>
+    <div class="kpi-value" style="color: var(--lab-good);">${allocSim.speedup.toFixed(2)}× faster</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Greedy Predicted → Realized</div>
+    <div class="kpi-value" style="color: var(--lab-bad);">
+      ${allocSim.greedyPred.toFixed(1)} → ${allocSim.greedyReal.toFixed(1)} (${(allocSim.curseGap * 100).toFixed(1)}%)
+    </div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Selected Policy True Lift</div>
+    <div class="kpi-value" style="color: ${allocSim.robustReal >= allocSim.greedyReal ? 'var(--lab-good)' : 'var(--lab-warn)'};">
+      ${allocSim.robustReal.toFixed(1)} (${((allocSim.robustReal / allocSim.oracleLift) * 100).toFixed(1)}% oracle)
+    </div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Omniscient Oracle Ceiling</div>
+    <div class="kpi-value">${allocSim.oracleLift.toFixed(1)}</div>
+  </div>
+</div>
+`
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 255,
+  marginLeft: 46,
+  marginRight: 16,
+  marginBottom: 38,
+  marginTop: 22,
+  style: { background: "transparent", fontSize: "11px" },
+  fx: { label: "Segments (S1..S4 large low-SE → S9..S12 thin high-SE)", domain: Array.from({ length: 12 }, (_, i) => `S${i+1}`) },
+  x: { axis: null, domain: ["1. Oracle", "2. Greedy", "3. Selected Robust"] },
+  y: { label: "Mean allocated budget", grid: true },
+  color: {
+    legend: true,
+    domain: ["1. Oracle", "2. Greedy", "3. Selected Robust"],
+    range: ["#7D8590", "#D9534F", "#2AA198"]
+  },
+  marks: [
+    Plot.barY(allocSim.bars, { fx: "seg", x: "policy", y: "budget", fill: "policy" }),
+    Plot.ruleY([0], { stroke: "currentColor", strokeOpacity: 0.3 })
+  ]
+})
+```
+
+*Slide **Prognostic $R^2$** to `0.00`: notice in the grouped bars how the red **Greedy** allocator systematically over-funds thin, noisy right-hand segments (`S10, S12`) whenever they draw positive noise, while starving large proven segments (`S1, S3`). Combining **`CUPED` (`R² = 0.60`) + Data-Driven EB Shrinkage + $\lambda = 0.50$** aligns mean allocations tightly with the grey Oracle bars (`>99.5%` oracle efficiency).*
+:::
+
+---
+
+## 4. Complete Reproducible Python Benchmark (Stage 1 & Stage 2)
+
+Every number in the summary table below prints directly from this self-contained script:
+
+```python
+import numpy as np
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.model_selection import StratifiedKFold
+
+rng = np.random.default_rng(2026)
+N, true_ate = 4000, 0.35
+X_pre = rng.normal(0, 1, size=(N, 5))
+mu_pre = 2.2 * np.sin(X_pre[:, 0]) + 1.5 * (X_pre[:, 1] ** 2 - 1.0) + 1.1 * X_pre[:, 2] * X_pre[:, 3]
+D = rng.binomial(1, 0.5, size=N)
+
+# Post-treatment descendant (contaminated by D, no causal arrow into Y)
+X_post = 0.65 * D + 0.8 * mu_pre + rng.normal(0, 0.7, size=N)
+Y = mu_pre + true_ate * D + rng.normal(0, 1.8, size=N)
+
+
+def neyman_ate(y_vec: np.ndarray, d_vec: np.ndarray) -> tuple[float, float]:
+    yt, yc = y_vec[d_vec == 1], y_vec[d_vec == 0]
+    return float(yt.mean() - yc.mean()), float(np.sqrt(yt.var(ddof=1) / len(yt) + yc.var(ddof=1) / len(yc)))
+
+
+def cuped_adjust(y_vec: np.ndarray, z_vec: np.ndarray) -> np.ndarray:
+    theta = np.cov(y_vec, z_vec, ddof=1)[0, 1] / np.var(z_vec, ddof=1)
+    return y_vec - theta * (z_vec - z_vec.mean())
+
+
+# --- Stage 1A: Single-experiment point & SE comparison (N = 4,000) ---
+est_raw, se_raw = neyman_ate(Y, D)
+g_oof = np.zeros(N)
+for tr_i, va_i in StratifiedKFold(5, shuffle=True, random_state=42).split(X_pre, D):
+    rf = RandomForestRegressor(n_estimators=60, max_depth=8, min_samples_leaf=10, n_jobs=1, random_state=0)
+    g_oof[va_i] = rf.fit(X_pre[tr_i], Y[tr_i]).predict(X_pre[va_i])
+est_cf, se_cf = neyman_ate(cuped_adjust(Y, g_oof), D)
+
+g_in = RandomForestRegressor(n_estimators=60, max_depth=14, min_samples_leaf=2, n_jobs=1, random_state=0).fit(X_pre, Y).predict(X_pre)
+est_in, se_in = neyman_ate(cuped_adjust(Y, g_in), D)
+est_bad, se_bad = neyman_ate(cuped_adjust(Y, X_post), D)
+
+# --- Stage 1B: 100-trial 95% CI coverage audit (N = 600) ---
+cov_in, cov_cf = 0, 0
+for rep in range(100):
+    ri = np.random.default_rng(5000 + rep)
+    Xp = ri.normal(0, 1, size=(600, 6))
+    mp = 1.8 * np.sin(Xp[:, 0]) + 1.2 * (Xp[:, 1] ** 2 - 1.0)
+    Di = ri.binomial(1, 0.5, size=600)
+    Yi = mp + true_ate * Di + ri.normal(0, 1.8, size=600)
+    gi = RandomForestRegressor(n_estimators=40, max_depth=14, min_samples_leaf=2, n_jobs=1, random_state=0).fit(Xp, Yi).predict(Xp)
+    ei, si = neyman_ate(cuped_adjust(Yi, gi), Di)
+    cov_in += int(abs(ei - true_ate) <= 1.96 * si)
+
+    go = np.zeros(600)
+    for ftr, fva in StratifiedKFold(5, shuffle=True, random_state=0).split(Xp, Di):
+        go[fva] = RandomForestRegressor(n_estimators=40, max_depth=6, min_samples_leaf=10, n_jobs=1, random_state=0).fit(Xp[ftr], Yi[ftr]).predict(Xp[fva])
+    eo, so = neyman_ate(cuped_adjust(Yi, go), Di)
+    cov_cf += int(abs(eo - true_ate) <= 1.96 * so)
+
+# --- Stage 2: 300-trial Multi-Segment Allocation (DerSimonian-Laird EB + LCB) ---
+rng_o = np.random.default_rng(77)
+scales = np.linspace(18.0, 6.0, 12)
+a_true = np.array([1.62, 1.38, 1.74, 1.29, 1.55, 1.41, 1.68, 1.26, 1.52, 1.34, 1.59, 1.32])
+se_a = np.array([0.10, 0.11, 0.13, 0.16, 0.21, 0.27, 0.36, 0.48, 0.62, 0.78, 0.96, 1.15])
+B_tot = 100.0
+
+
+def solve_waterfill(scores: np.ndarray) -> np.ndarray:
+    pos = np.maximum(0.0, scores)
+    if np.all(pos == 0):
+        return np.zeros_like(scales)
+    lo, hi = 0.0, float(np.max(pos))
+    for _ in range(60):
+        mid = max(1e-12, 0.5 * (lo + hi))
+        b = np.maximum(0.0, (pos * scales) / mid - scales)
+        if b.sum() > B_tot:
+            lo = mid
+        else:
+            hi = mid
+    return np.maximum(0.0, (pos * scales) / max(1e-12, hi) - scales)
+
+
+def emp_bayes_lcb(a_hat: np.ndarray, se: np.ndarray, lam: float = 0.50) -> np.ndarray:
+    inv_v = 1.0 / (se ** 2)
+    mu_fix = float(np.sum(inv_v * a_hat) / np.sum(inv_v))
+    q_stat = float(np.sum(inv_v * (a_hat - mu_fix) ** 2))
+    denom = float(np.sum(inv_v) - np.sum(inv_v ** 2) / np.sum(inv_v))
+    tau2 = max(0.0, (q_stat - (len(a_hat) - 1)) / max(1e-12, denom))
+    w_p = 1.0 / (tau2 + se ** 2)
+    mu_hat = float(np.sum(w_p * a_hat) / np.sum(w_p))
+    shrink = tau2 / np.maximum(1e-12, tau2 + se ** 2)
+    a_eb = shrink * a_hat + (1.0 - shrink) * mu_hat
+    post_sd = np.sqrt((tau2 * (se ** 2)) / np.maximum(1e-12, tau2 + se ** 2))
+    return np.maximum(0.0, a_eb - lam * post_sd)
+
+
+b_opt = solve_waterfill(a_true)
+oracle = float(np.sum(a_true * scales * np.log1p(b_opt / scales)))
+pred_n, real_n, real_eb = [], [], []
+for _ in range(300):
+    ah = np.maximum(0.0, a_true + rng_o.normal(0, se_a))
+    bn = solve_waterfill(ah)
+    pred_n.append(float(np.sum(ah * scales * np.log1p(bn / scales))))
+    real_n.append(float(np.sum(a_true * scales * np.log1p(bn / scales))))
+    br = solve_waterfill(emp_bayes_lcb(ah, se_a, lam=0.50))
+    real_eb.append(float(np.sum(a_true * scales * np.log1p(br / scales))))
+
+print(f"Raw (N=4000): {est_raw:+.3f} ± {1.96*se_raw:.3f} | CF-ML: {est_cf:+.3f} ± {1.96*se_cf:.3f} (VarRed={1-(se_cf/se_raw)**2:.1%}, Speed={(se_raw/se_cf)**2:.2f}x)")
+print(f"In-Sample (N=4000): {est_in:+.3f} ± {1.96*se_in:.3f} | Post-Descendant: {est_bad:+.3f} ± {1.96*se_bad:.3f}")
+print(f"95% CI Coverage (N=600, 100 reps): In-Sample={cov_in}% vs Cross-Fitted={cov_cf}%")
+print(f"Allocation (300 reps): Oracle={oracle:.2f} | Greedy={np.mean(pred_n):.2f}->{np.mean(real_n):.2f} ({np.mean(real_n)/np.mean(pred_n)-1:.1%}) | EB+LCB={np.mean(real_eb):.2f} ({np.mean(real_eb)/oracle:.1%})")
+```
+
+Verified script output (`True ATE = +0.350`):
+
+| Pipeline Stage & Method | Sample / Trials | Output | Diagnostic Verdict |
+|---|---|---|---|
+| **Stage 1 · Raw Difference-in-Means** | $N = 4{,}000$ | `+0.379 ± 0.206` | Unbiased, wide variance (`1.00×` baseline) |
+| **Stage 1 · Stratified Cross-Fitted `ML-CUPED`** | $N = 4{,}000$ (`100` CI reps @ $600$) | **`+0.416 ± 0.131`** | **`59.6%` var drop (`2.47×` speedup); `94%` CI cov (`[88%, 98%]`)** |
+| **Stage 1 · In-Sample Overfit Tree `CUPED`** | $N = 4{,}000$ (`100` CI reps @ $600$) | `+0.237 ± 0.077` | **Broken: `-32%` attenuation & `9%` nominal `95%` CI coverage!** |
+| **Stage 1 · Post-Treatment Descendant in `CUPED`** | $N = 4{,}000$ | `-0.386 ± 0.122` | **Sign reversal (`+0.350` $\to$ `-0.386`) via arm imbalance** |
+| **Stage 2 · Greedy Point-Estimate Allocator** | `300` trials (`12` segments) | Predicts `122.51` $\to$ Realizes `108.86` | **Optimizer's Curse (`-11.1%` post-decision disappointment)** |
+| **Stage 2 · Data-Driven `EB + LCB` Solver** | `300` trials (`12` segments) | **Realizes `113.43`** | **`99.3%` of omniscient oracle (`114.28`), `84%` regret recovery** |
+
+---
+
+## 5. Production Checklist for Experimentation-to-Allocation Engines
+
+1. **Freeze `CUPED` covariates strictly prior to treatment assignment timestamps.** Snapshot entity features before first exposure (`t < t_exposure`) so post-treatment descendants can never enter $Z$.
+2. **Use treatment-stratified cross-fitting (or pre-period historical training) for every nonlinear `CUPAC`/`MLRATE` baseline.** Never evaluate $\hat{g}(X_{\text{pre}})$ in-sample on the outcomes being adjusted.
+3. **Pass `(point_estimate, standard_error)` pairs—never bare point forecasts—to downstream solvers.** Apply data-driven Empirical-Bayes shrinkage and lower-confidence marginal penalties before solving KKT/LP allocations (and incorporate directed spillover graphs when cross-unit interference is present; see [Note #10](../10-encode-process-decode-causal-graphs/index.qmd)).
+
+## References
+
+- Deng, A., Xu, Y., Kohavi, R., & Walker, T. (2013). *Improving the Sensitivity of Online Controlled Experiments by Utilizing Pre-Experiment Data (`CUPED`)*. WSDM.
+- Lin, W. (2013). *Agnostic Notes on Regression Adjustments to Experimental Data: Reexamining Freedman's Critique*. Annals of Applied Statistics.
+- Guo, Y., Coey, D., Konutgan, M., Li, W., Schoener, C., & Goldman, M. (2021). *Machine Learning for Variance Reduction in Online Experiments (`MLRATE`)*. NeurIPS.
+- Tang, Y., Huang, C., Kastelman, D., & Bauman, J. (2020). *Control Using Predictions as Covariates in Switchback Experiments (`CUPAC`)*. DoorDash Engineering.
+- DerSimonian, R., & Laird, N. (1986). *Meta-Analysis in Clinical Trials*. Controlled Clinical Trials.
+- Smith, J. E., & Winkler, R. L. (2006). *The Optimizer's Curse: Skepticism and Postdecision Surprise in Decision Analysis*. Management Science.

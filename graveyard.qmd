@@ -115,3 +115,14 @@ In applied machine learning and quantitative research, **knowing what fails—an
 
 **Governance rule:** Strip common macro/cohort confounders via cross-fitted residualization first, estimate signed 1-hop complement and substitute spillovers on a sparse prespecified or experimentally validated support second, and optimize net ecosystem multipliers $w_k = \alpha_k + \text{Halo} - \text{Cannibalization}$ before restricting the feasible decision set. *(Derivation & interactive solver: [Note #10](research/10-encode-process-decode-causal-graphs/index.qmd).)*
 :::
+
+::: {.graveyard-entry #graveyard-11}
+[NEGATIVE RESULT]{.lab-badge} [EXPERIMENTATION & OPTIMIZATION]{.lab-badge}
+
+### 11. In-Sample ML Covariate Adjustment (`CUPED`) & Greedy Point-Estimate Budget Solvers
+**Hypothesis:** Speed up A/B experiments by fitting a deep tree prognostic baseline $\hat{g}(X_{\text{pre}})$ in-sample on the test cohort, then feed the resulting segment-level point lift estimates $\hat{a}_s$ directly into a constrained budget optimizer.
+
+**Why it failed:** Fitting an expressive tree ensemble $\hat{g}(X_{\text{pre}})$ *in-sample* on $Y$ without cross-fitting memorizes part of the realized treatment outcome + noise, attenuating $\hat{\tau}$ by `-32%` and collapsing nominal `95%` confidence-interval coverage to **`9%`** at $N = 600$ (vs. `94%` coverage and `59.6%` variance reduction under stratified 5-fold cross-fitted `ML-CUPED`). Downstream, maximizing raw point estimates $\sum_s \hat{a}_s \kappa_s \log(1 + b_s/\kappa_s)$ triggers **Smith & Winkler's Optimizer's Curse**: the solver systematically dumps budget into thin, high-SE segments that drew positive estimation noise—predicting `122.51` lift (above the `114.28` omniscient oracle!) while realizing `108.86` (`-11.1%` post-decision disappointment).
+
+**Governance rule:** Strictly cross-fit (or pre-train prior to exposure) all `CUPED`/`MLRATE` baselines on pre-treatment covariates only, and optimize **data-driven Empirical-Bayes shrunk, uncertainty-penalized (`LCB`)** concave response curves (`113.43` realized lift, `99.3%` of oracle). *(Derivation & interactive lab: [Note #11](research/11-experimentation-cuped-optimizers-curse/index.qmd).)*
+:::
