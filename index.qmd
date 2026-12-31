@@ -15,12 +15,12 @@ listing:
 
 ::: {.lab-hero}
 ::: {.lab-kicker}
-Statistical Learning · Causal Inference · Experimentation
+Causal Inference · Statistical Learning · Decision Optimization
 :::
 
 # Rigorous Modeling & Decision Systems Under Uncertainty
 
-Long-form technical essays and interactive browser labs on causal inference, large-scale experimentation, distribution-free uncertainty quantification, and non-stationary quantitative systems.
+Long-form technical essays and interactive browser labs on graphical causal inference, large-scale experimentation, multi-objective decision optimization, and distribution-free uncertainty quantification.
 
 ::: {.lab-actions}
 [Read Research Notes](research.qmd){.lab-btn-primary}
@@ -32,13 +32,13 @@ Long-form technical essays and interactive browser labs on causal inference, lar
 ::: {.bio-strip}
 ::: {.bio-strip-header}
 [Prakash Giri]{.bio-strip-name}
-[Data Science & Statistical Modeling · Chicago, IL]{.bio-strip-loc}
+[Data Science & Decision Systems · Chicago, IL]{.bio-strip-loc}
 :::
 
-I am an industry data scientist with extensive experience building **statistical learning, causal inference, and large-scale experimentation systems** in production. Here I write independently about what actually holds up when textbook assumptions meet real-world confounding, non-stationarity, and noisy decision environments.
+I design large-scale production **decision and recommendation systems, LTV and marketing mix models, causal inference pipelines, and multi-objective investment optimization engines**. Here I write independently about what actually holds up when textbook ML meets confounding, collider traps, non-stationarity, and real-world decision constraints.
 
 ::: {.bio-strip-links}
-[Background & Focus Areas →](about.qmd)
+[Background & Research Principles →](about.qmd)
 [GitHub (@pgnepal)](https://github.com/pgnepal)
 [RSS Feed](research.xml)
 :::
@@ -56,30 +56,30 @@ I am an industry data scientist with extensive experience building **statistical
 ::: {.pillar-num}
 01 / CAUSAL INFERENCE & EXPERIMENTATION
 :::
-### Causal Modeling & A/B Rigor
-Observational causal inference, Double Machine Learning (`DML`), confounder vs. collider structure, variance-reduced experimentation, and sequential Anytime-Valid testing.
+### Graphical DAGs & Uplift
+Structural causal graphs (separating confounders from colliders and mediators), Double Machine Learning (`DML`), variance-reduced experimentation, and incremental investment optimization.
 :::
 
 ::: {.pillar-card}
 ::: {.pillar-num}
-02 / STATISTICAL LEARNING
+02 / STATISTICAL LEARNING & OPTIMIZATION
 :::
-### Uncertainty & Calibration
-Distribution-free conformal prediction (`CQR`, `ACI`), Bayesian & gradient-boosted ensembles, tabular foundation models, and exposure-bias diagnostics in multi-stage ML.
+### LTV, Recommendations & MMM
+Longitudinal LTV modeling, personalized recommendation ranking, response-curve estimation, conformal uncertainty (`CQR`/`ACI`), and multi-objective constrained allocation.
 :::
 
 ::: {.pillar-card}
 ::: {.pillar-num}
-03 / QUANTITATIVE SYSTEMS
+03 / QUANTITATIVE & SEQUENTIAL SYSTEMS
 :::
-### Non-Stationary Decisions
-Point-in-time data forensics, multiple-testing corrections (Deflated Sharpe), fail-closed drift kill-switches, and finite-capacity decision mechanics.
+### Non-Stationary Governance
+Point-in-time data forensics, multi-trial Sharpe deflation (`DSR`), anytime-valid `e-values` & ARL-calibrated `Page-CUSUM` drift kill-switches, and finite-capacity portfolio mechanics.
 :::
 :::
 
 ::: {.subscribe-box}
 ### Follow Future Research Notes
-I publish 1–2 long-form technical notes per month—covering statistical learning, causal inference, experimental design, and reproducible simulations.
+I publish 1–2 long-form technical notes per month—covering graphical causal ML, statistical learning, experimental design, and reproducible simulations.
 
 Subscribe via [RSS](research.xml) or follow open-source releases on [GitHub](https://github.com/pgnepal).
 :::

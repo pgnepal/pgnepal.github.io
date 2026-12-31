@@ -88,6 +88,16 @@ Discrete-event capacity simulation showing how frequent low-payoff trades block 
 
 [Launch Capacity Lab →](research/08-portfolio-mechanics-slot-displacement/index.qmd#lab-slots)
 :::
+
+::: {.pillar-card}
+::: {.pillar-num}
+LAB 09 · CAUSAL DAGs
+:::
+### Good vs. Bad Controls (`R²` Mirage)
+Toggle confounders, mediators, and pre-outcome colliders on an interactive causal DAG and watch holdout `R²` hit `94%` right as treatment sign flips.
+
+[Launch Causal DAG Lab →](research/09-graphical-causal-ml-colliders-mediators/index.qmd#lab-causal-dag)
+:::
 :::
 
 ## Open-Source Reference Packages

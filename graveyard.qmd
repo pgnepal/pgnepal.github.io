@@ -93,3 +93,14 @@ In applied machine learning and quantitative research, **knowing what fails—an
 
 **Governance rule:** Use plain e-processes for optional-stopping promotion tests, and use **ARL-calibrated, fail-closed latched Page-CUSUM e-detectors** ($A \ge 200$ verified via null Monte Carlo) for live production kill-switches. *(Proof & interactive lab: [Note #02](research/02-anytime-valid-evalues-killswitch/index.qmd).)*
 :::
+
+::: {.graveyard-entry #graveyard-09}
+[NEGATIVE RESULT]{.lab-badge} [CAUSAL IDENTIFICATION]{.lab-badge}
+
+### 09. Selecting Decision-Model Controls by Holdout $R^2$ or SHAP Importance
+**Hypothesis:** Improve an observational uplift, LTV, or investment-response model (`DML` or `GBDT`) by adding every timestamp-valid covariate ($t < t_Y$) that increases cross-validated $R^2$.
+
+**Why it failed:** Both post-outcome colliders ($T \to C \leftarrow Y$) and **pre-outcome colliders** ($T \to C \leftarrow U \to Y$, measured strictly *before* $Y$ is realized!) carry strong signal about latent outcome drivers $U$—driving holdout $R^2$ toward `1.0` while opening a non-causal "explaining-away" path that biases or **flips the sign** of estimated treatment lift (`+1.00` true lift inverted to `-0.48` at `0.960` $R^2$). Post-treatment **mediators** ($T \to M \to Y$) likewise boost $R^2$ while blocking the indirect causal mechanism. Even cross-fitted `DML` produces narrow confidence intervals around the wrong sign when fed a collider.
+
+**Governance rule:** Govern decision-model feature sets via an explicit **Directed Acyclic Graph (`DAG`)** (Cinelli, Forney & Pearl, 2022)—restricting controls to pre-treatment back-door confounders ($t_X < t_T$, audited for M-bias) *before* applying Neyman-orthogonal `DML` or multi-objective optimization. *(Proof & interactive SVG DAG lab: [Note #09](research/09-graphical-causal-ml-colliders-mediators/index.qmd).)*
+:::

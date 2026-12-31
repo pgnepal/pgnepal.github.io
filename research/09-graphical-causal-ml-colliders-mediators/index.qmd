@@ -1,0 +1,429 @@
+---
+title: "Why High-R² Features Can Break Your Model: Graphical Causal Feature Selection in ML"
+subtitle: "How adding pre-outcome colliders and mediators drives holdout R² from 0.56 to 0.94 while erasing or reversing the true causal effect—and how DAG-disciplined Double ML fixes it."
+author: "Prakash Giri"
+date: "2026-12-31"
+categories: [Causal Inference, Applied ML, Statistical Learning]
+description: "Structural causal DAGs for ML feature engineering: analytical proof of collider bias, interactive DAG & feature-toggle simulator, and cross-fitted Double ML in Python."
+---
+
+> **Note #09 · Summary.** In standard machine learning workflows, if adding candidate features lifts out-of-sample $R^2$ from `0.56` to `0.94` and every feature timestamp precedes the outcome $Y$, the model gets promoted. Whenever that model is used to **guide decisions or interventions**, however, blind $R^2$ maximization actively rewards **bad controls**: conditioning on a **post-treatment mediator** absorbs the indirect causal pathway (`80%` of total effect in our benchmark), conditioning on a **pre-outcome collider** erases `94%` of the true effect (or flips its sign outright as collider coupling strengthens), and combining both in a "kitchen-sink" model **flips a `+1.50` positive causal effect to `-1.04`** at peak `0.94` holdout $R^2$. Reliable decision models must filter features through an explicit **Directed Acyclic Graph (`DAG`)** *before* fitting flexible estimators like **Double/Debiased Machine Learning (`DML`)**.
+
+## 1. The Predictive–Causal Paradox: Why Holdout $R^2$ Rewards Bad Controls
+
+Supervised cross-validation measures how accurately $\hat{f}(T, S)$ approximates the **passive conditional expectation** under the observational distribution:
+
+$$
+\hat{f}(t, s) \;\approx\; \mathbb{E}[Y \mid T = t,\; S = s]
+$$
+
+Decision systems—pricing engines, promotional targeting, clinical interventions, retention policies, and capital allocation rules—do not passively observe $T$. They **intervene** on $T$, asking for the structural response under Pearl's $\text{do}$-operator:
+
+$$
+\tau(w) \;=\; \frac{\partial}{\partial t}\,\mathbb{E}\!\left[Y \;\middle|\; \text{do}(T = t),\; W = w\right]
+$$
+
+These two objectives diverge sharply whenever candidate control set $S$ contains variables that open non-causal paths or block causal mechanisms. Because variables affected by $T$ or by latent drivers of $Y$ carry high mutual information with $Y$, **minimizing holdout MSE systematically pulls mediators and colliders into the feature set**—maximizing passive $R^2$ while corrupting interventional $\text{do}(T)$ estimates.
+
+::: {.column-margin}
+**Why timestamp audits alone cannot replace a DAG:** Checking that features precede *outcome $Y$* still admits post-treatment mediators and post-treatment/pre-outcome colliders ($T_{t_0} \to C_{t_1} \leftarrow U_{t_0} \to Y_{t_2}$). Worse, even checking that features precede *treatment $T$* fails under **pre-treatment M-bias** ($T \leftarrow U_1 \to C_{\text{pre}} \leftarrow U_2 \to Y$), where $C_{\text{pre}}$ occurs before $T$, boosts $R^2$, and still opens a non-causal collider path!
+:::
+
+---
+
+## 2. Three Elementary DAG Motifs Every ML Pipeline Must Separate
+
+Consider estimating the total causal effect of continuous action $T$ on outcome $Y$ inside a Structural Causal Model (`SCM`):
+
+1. **Pre-Treatment Confounder ($W$ — Fork: $T \leftarrow W \rightarrow Y$):**
+   $W$ occurs prior to $T$ and influences both action assignment and the outcome. Leaving $W$ *out* leaves the back-door path $T \leftarrow W \rightarrow Y$ open (**confounding / omitted-variable bias**). **Rule: Condition on $W$.**
+2. **Post-Treatment Mediator ($M$ — Chain: $T \rightarrow M \rightarrow Y$):**
+   $T$ operates partly by moving mechanism $M = \alpha_M T + \eta_M$, where $Y = \theta_{\text{direct}} T + \beta_M M + g(W) + \delta_U U + \varepsilon_0$. Substituting $M$ yields the reduced-form outcome equation with **total causal effect** $\theta_{\text{true}} = \theta_{\text{direct}} + \alpha_M \beta_M$. Including $M$ in your control set holds $M$ fixed—**blocking the entire indirect pathway** (*overcontrol bias*) and leaving only $\theta_{\text{direct}}$. **Rule: Exclude descendants of $T$ when estimating total policy effect.**
+3. **Post-Treatment (Pre-Outcome) Collider ($C$ — Inverted Fork: $T \rightarrow C \leftarrow U \rightarrow Y$):**
+   Suppose an unobserved baseline factor $U$ (e.g., latent customer intent, underlying disease severity, or latent demand) occurs at $t_0$ independent of $(T, W)$, driving final outcome $Y$ at $t_2$. At intermediate time $t_1 \in (t_0, t_2)$, an observable operational signal $C$ is triggered *both* by action $T$ and by latent $U$:
+
+$$
+C \;=\; \alpha_C T + \gamma_U U + \eta_C, \qquad Y \;=\; \theta_{\text{true}} T + g(W) + \delta_U U + \varepsilon_Y
+$$
+
+where $\varepsilon_Y = \beta_M \eta_M + \varepsilon_0$ denotes the composite reduced-form residual (variance $\sigma_Y^2$) when $M$ is properly excluded.
+
+### Exact Closed-Form Proof of the Collider $R^2$ Mirage
+
+Examine what happens analytically when an engineer adds collider $C$ alongside valid confounder $W$ in a regression of $Y$ on $(T, W, C)$.
+
+Conditional on $(T, W)$, $U$ has variance $\sigma_U^2$, $\eta_C$ has variance $\sigma_C^2$, and $\varepsilon_Y$ has variance $\sigma_Y^2$:
+
+- **Why holdout $R^2$ skyrockets:** Because $\text{Cov}(C, Y \mid T, W) = \gamma_U \delta_U \sigma_U^2 \ne 0$, observing $C$ allows the model to infer unobserved $U$! Conditional residual variance **falls to**:
+  $$
+  \text{Var}(Y \mid T, W, C) \;=\; \sigma_Y^2 + \delta_U^2 \sigma_U^2\!\left(\frac{\sigma_C^2}{\gamma_U^2 \sigma_U^2 + \sigma_C^2}\right) \;\ll\; \sigma_Y^2 + \delta_U^2 \sigma_U^2 \;=\; \text{Var}(Y \mid T, W)
+  $$
+  As $\sigma_C^2$ shrinks relative to $\gamma_U^2 \sigma_U^2$, **$C$ explains most of latent $U$'s variance, driving holdout $R^2$ above `0.90`**!
+- **Why the causal effect collapses or reverses sign:** Conditioning on collider $C = \alpha_C T + \gamma_U U + \eta_C$ induces **collider / selection bias** (Hernán & Robins, 2020), coupling $T$ negatively with latent $U$ (*explaining-away*: for a fixed value of $C$, higher $T$ implies lower latent $U$). By Frisch–Waugh–Lovell, the population coefficient on $T$ becomes:
+
+$$
+\theta_{\text{collider}} \;=\; \theta_{\text{true}} \;-\; \underbrace{\frac{\alpha_C\,\gamma_U\,\delta_U\,\sigma_U^2}{\gamma_U^2 \sigma_U^2 + \sigma_C^2}}_{\text{Collider Bias}}
+$$
+
+At our benchmark defaults ($\alpha_C = 1.35$), collider bias subtracts `1.43` from `+1.50`—erasing `~95%` of the true causal effect (`+0.07` population / `+0.095` sample); once $\alpha_C > 1.42$ (or when combined with mediator $M$), **the estimated treatment effect flips strictly negative even though $\theta_{\text{true}} = +1.50 > 0$!**
+
+---
+
+## 3. Interactive Causal DAG & Feature-Selection Lab {#lab-causal-dag}
+
+Toggle which variables are included in your control set $S$ below—and slide **Collider Coupling ($\alpha_C$)**—to watch the live **Causal DAG**, **Holdout $R^2$**, and **Estimated Causal Effect ($\hat{\theta}$ vs. true `+1.50`)** update simultaneously:
+
+::: {.ojs-panel}
+::: {.ojs-panel-title}
+Interactive Lab · Causal DAG Feature Selection: R² vs. True Treatment Effect
+:::
+
+```{ojs}
+//| echo: false
+viewof selectedControls = Inputs.checkbox(
+  ["W (Pre-Treatment Confounder)", "M (Post-Treatment Mediator)", "C (Pre-Outcome Collider)"],
+  {
+    value: ["W (Pre-Treatment Confounder)", "M (Post-Treatment Mediator)", "C (Pre-Outcome Collider)"],
+    label: "Controls included in ML feature set S:"
+  }
+)
+
+viewof alphaC = Inputs.range([0.4, 2.0], {
+  value: 1.35,
+  step: 0.05,
+  label: "Collider coupling α_C (T → C strength)"
+})
+```
+
+```{ojs}
+//| echo: false
+dagSim = {
+  function mulberry32(seed) {
+    return function() {
+      let t = (seed += 0x6D2B79F5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rng = mulberry32(2026);
+  function randn() {
+    const u1 = Math.max(rng(), 1e-12);
+    const u2 = rng();
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  }
+
+  // Dense OLS solver (X'X)^-1 X'y via partial-pivoted Gauss-Jordan elimination
+  function fitOLS(X, y) {
+    const n = X.length, p = X[0].length;
+    const XtX = Array.from({ length: p }, () => Array(p).fill(0));
+    const Xty = Array(p).fill(0);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < p; j++) {
+        Xty[j] += X[i][j] * y[i];
+        for (let k = 0; k < p; k++) XtX[j][k] += X[i][j] * X[i][k];
+      }
+    }
+    const aug = XtX.map((row, j) => [...row, Xty[j]]);
+    for (let col = 0; col < p; col++) {
+      let piv = col;
+      for (let r = col + 1; r < p; r++) {
+        if (Math.abs(aug[r][col]) > Math.abs(aug[piv][col])) piv = r;
+      }
+      [aug[col], aug[piv]] = [aug[piv], aug[col]];
+      const div = aug[col][col];
+      for (let k = col; k <= p; k++) aug[col][k] /= div;
+      for (let r = 0; r < p; r++) {
+        if (r !== col) {
+          const f = aug[r][col];
+          for (let k = col; k <= p; k++) aug[r][k] -= f * aug[col][k];
+        }
+      }
+    }
+    return aug.map(row => row[p]);
+  }
+
+  const N = 1600;
+  const nTr = 1100;
+  const trueTheta = 1.50;
+  const data = [];
+  for (let i = 0; i < N; i++) {
+    const w1 = randn(), w2 = randn();
+    const u = randn() * 1.8;
+    const t = 0.9 * w1 - 0.6 * w2 + randn();
+    const m = 1.20 * t + randn() * 0.5;
+    const c = alphaC * t + 1.45 * u + randn() * 0.55;
+    const gW = 1.3 * w1 - 0.8 * w2;
+    const y = 0.30 * t + 1.00 * m + gW + 1.60 * u + randn() * 0.8;
+    data.push({ w1, w2, u, t, m, c, y });
+  }
+
+  function evaluateSpec(useW, useM, useC) {
+    const buildRow = d => {
+      const r = [1.0, d.t];
+      if (useW) r.push(d.w1, d.w2);
+      if (useM) r.push(d.m);
+      if (useC) r.push(d.c);
+      return r;
+    };
+    const Xtr = data.slice(0, nTr).map(buildRow);
+    const ytr = data.slice(0, nTr).map(d => d.y);
+    const beta = fitOLS(Xtr, ytr);
+
+    const te = data.slice(nTr);
+    const yMean = te.reduce((s, d) => s + d.y, 0) / te.length;
+    let ssRes = 0, ssTot = 0;
+    for (const d of te) {
+      const x = buildRow(d);
+      const pred = x.reduce((s, v, j) => s + v * beta[j], 0);
+      ssRes += (d.y - pred) ** 2;
+      ssTot += (d.y - yMean) ** 2;
+    }
+    return { theta: beta[1], r2: 1.0 - ssRes / ssTot };
+  }
+
+  const hasW = selectedControls.some(s => s.startsWith("W"));
+  const hasM = selectedControls.some(s => s.startsWith("M"));
+  const hasC = selectedControls.some(s => s.startsWith("C"));
+
+  const current = evaluateSpec(hasW, hasM, hasC);
+  const specs = [
+    { label: "1. Unadjusted [T]", ...evaluateSpec(false, false, false) },
+    { label: "2. Valid DAG [T, W]", ...evaluateSpec(true, false, false) },
+    { label: "3. + Mediator [T, W, M]", ...evaluateSpec(true, true, false) },
+    { label: "4. + Collider [T, W, C]", ...evaluateSpec(true, false, true) },
+    { label: "5. Kitchen-Sink [T, W, M, C]", ...evaluateSpec(true, true, true) }
+  ];
+
+  const isClean = hasW && !hasM && !hasC;
+  const issues = [];
+  if (!hasW) issues.push("CONFOUNDED");
+  if (hasM) issues.push("OVERCONTROLLED");
+  if (hasC) issues.push("COLLIDER BIAS");
+  if (current.theta < 0) issues.push("SIGN REVERSAL");
+  const statusText = isClean ? "VALID BACK-DOOR IDENTIFICATION" : issues.join(" + ");
+
+  return { hasW, hasM, hasC, isClean, statusText, trueTheta, current, specs };
+}
+```
+
+```{ojs}
+//| echo: false
+html`
+<div style="margin: 0.4rem 0 0.9rem 0; overflow-x: auto;">
+  <svg viewBox="0 0 690 190" style="width: 100%; max-width: 690px; height: auto; font-family: Inter, sans-serif;">
+    <defs>
+      <marker id="arr-neutral" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#7D8590"/>
+      </marker>
+      <marker id="arr-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#2AA198"/>
+      </marker>
+      <marker id="arr-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#D9534F"/>
+      </marker>
+    </defs>
+
+    <!-- Confounder W -> T and W -> Y (endpoints stop cleanly at outer box edges) -->
+    <line x1="96" y1="50" x2="176" y2="82" stroke="${dagSim.hasW ? '#7D8590' : '#D9534F'}" stroke-width="${dagSim.hasW ? 1.5 : 2.5}" stroke-dasharray="${dagSim.hasW ? '4,3' : 'none'}" marker-end="${dagSim.hasW ? 'url(#arr-neutral)' : 'url(#arr-bad)'}"/>
+    <path d="M 110 28 Q 310 -8 488 75" fill="none" stroke="${dagSim.hasW ? '#7D8590' : '#D9534F'}" stroke-width="${dagSim.hasW ? 1.5 : 2.5}" stroke-dasharray="${dagSim.hasW ? '4,3' : 'none'}" marker-end="${dagSim.hasW ? 'url(#arr-neutral)' : 'url(#arr-bad)'}"/>
+
+    <!-- Causal Direct T -> Y and Indirect T -> M -> Y -->
+    <line x1="238" y1="92" x2="486" y2="92" stroke="#2AA198" stroke-width="2.3" marker-end="url(#arr-good)"/>
+    <line x1="232" y1="78" x2="320" y2="44" stroke="${dagSim.hasM ? '#D9534F' : '#2AA198'}" stroke-width="2.2" stroke-dasharray="${dagSim.hasM ? '4,3' : 'none'}" marker-end="${dagSim.hasM ? 'url(#arr-bad)' : 'url(#arr-good)'}"/>
+    <line x1="386" y1="44" x2="486" y2="80" stroke="${dagSim.hasM ? '#D9534F' : '#2AA198'}" stroke-width="2.2" stroke-dasharray="${dagSim.hasM ? '4,3' : 'none'}" marker-end="${dagSim.hasM ? 'url(#arr-bad)' : 'url(#arr-good)'}"/>
+
+    <!-- Collider path T -> C <- U -> Y -->
+    <line x1="230" y1="108" x2="318" y2="148" stroke="${dagSim.hasC ? '#D9534F' : '#7D8590'}" stroke-width="${dagSim.hasC ? 2.6 : 1.5}" marker-end="${dagSim.hasC ? 'url(#arr-bad)' : 'url(#arr-neutral)'}"/>
+    <line x1="590" y1="152" x2="390" y2="152" stroke="${dagSim.hasC ? '#D9534F' : '#7D8590'}" stroke-width="${dagSim.hasC ? 2.6 : 1.5}" stroke-dasharray="4,3" marker-end="${dagSim.hasC ? 'url(#arr-bad)' : 'url(#arr-neutral)'}"/>
+    <line x1="596" y1="132" x2="550" y2="103" stroke="${dagSim.hasC ? '#D9534F' : '#7D8590'}" stroke-width="${dagSim.hasC ? 2.6 : 1.5}" stroke-dasharray="4,3" marker-end="${dagSim.hasC ? 'url(#arr-bad)' : 'url(#arr-neutral)'}"/>
+
+    <!-- Nodes -->
+    <rect x="30" y="16" width="80" height="34" rx="6" fill="var(--lab-bg)" stroke="${dagSim.hasW ? '#2AA198' : '#D9534F'}" stroke-width="${dagSim.hasW ? 2.4 : 1.5}"/>
+    <text x="70" y="37" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor">W ${dagSim.hasW ? '☑' : '☐'}</text>
+
+    <rect x="178" y="75" width="60" height="34" rx="6" fill="var(--lab-bg)" stroke="#2AA198" stroke-width="2.2"/>
+    <text x="208" y="96" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">T</text>
+
+    <rect x="322" y="20" width="64" height="34" rx="6" fill="var(--lab-bg)" stroke="${dagSim.hasM ? '#D9534F' : '#7D8590'}" stroke-width="${dagSim.hasM ? 2.4 : 1.3}"/>
+    <text x="354" y="41" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor">M ${dagSim.hasM ? '☑' : '☐'}</text>
+
+    <rect x="320" y="135" width="68" height="34" rx="6" fill="var(--lab-bg)" stroke="${dagSim.hasC ? '#D9534F' : '#7D8590'}" stroke-width="${dagSim.hasC ? 2.5 : 1.3}"/>
+    <text x="354" y="156" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor">C ${dagSim.hasC ? '☑' : '☐'}</text>
+
+    <rect x="488" y="75" width="60" height="34" rx="6" fill="var(--lab-bg)" stroke="#2AA198" stroke-width="2.2"/>
+    <text x="518" y="96" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">Y</text>
+
+    <circle cx="620" cy="150" r="28" fill="none" stroke="#7D8590" stroke-dasharray="3,3" stroke-width="1.5"/>
+    <text x="620" y="146" text-anchor="middle" font-size="11" font-weight="600" fill="#7D8590">U</text>
+    <text x="620" y="160" text-anchor="middle" font-size="9.5" fill="#7D8590">(latent)</text>
+  </svg>
+</div>
+`
+```
+
+```{ojs}
+//| echo: false
+html`
+<div class="kpi-strip">
+  <div class="kpi-box">
+    <div class="kpi-label">True Causal Effect (θ_true)</div>
+    <div class="kpi-value">+1.500</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Model Estimated Effect (θ̂)</div>
+    <div class="kpi-value" style="color: ${Math.abs(dagSim.current.theta - 1.5) < 0.2 ? 'var(--lab-good)' : 'var(--lab-bad)'};">
+      ${dagSim.current.theta >= 0 ? "+" : ""}${dagSim.current.theta.toFixed(3)}
+    </div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Holdout Predictive R²</div>
+    <div class="kpi-value" style="color: ${dagSim.hasC ? 'var(--lab-warn)' : 'inherit'};">
+      ${(dagSim.current.r2 * 100).toFixed(1)}% ${dagSim.hasC ? "(Mirage!)" : ""}
+    </div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Identification Status</div>
+    <div class="kpi-value" style="font-size: 0.78rem; color: ${dagSim.isClean ? 'var(--lab-good)' : 'var(--lab-bad)'};">
+      ${dagSim.statusText}
+    </div>
+  </div>
+</div>
+`
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 225,
+  marginLeft: 180,
+  marginRight: 58,
+  marginTop: 16,
+  style: { background: "transparent", fontSize: "12px" },
+  x: { label: "Estimated treatment effect θ̂ (True θ = +1.50)", grid: true, domain: [-2.4, 2.9] },
+  y: { label: null, domain: dagSim.specs.map(d => d.label) },
+  marks: [
+    Plot.ruleX([0], { stroke: "currentColor", strokeOpacity: 0.35 }),
+    Plot.ruleX([1.50], { stroke: "#2AA198", strokeDasharray: "4,3", strokeWidth: 1.8 }),
+    Plot.barX(dagSim.specs, {
+      y: "label",
+      x: "theta",
+      fill: d => d.label.startsWith("2.") ? "#2AA198" : "#D9534F",
+      fillOpacity: 0.82,
+      insetVertical: 4
+    }),
+    Plot.text(dagSim.specs, {
+      y: "label",
+      x: d => d.theta >= 0 ? d.theta + 0.07 : d.theta - 0.07,
+      text: d => `R²=${(d.r2 * 100).toFixed(0)}%`,
+      textAnchor: d => d.theta >= 0 ? "start" : "end",
+      fontSize: 11,
+      fill: "currentColor"
+    })
+  ]
+})
+```
+
+*Uncheck **M** and **C** above (keeping only **W** checked): holdout $R^2$ sits near `54%`, yet the estimated treatment effect snaps straight onto the true **`+1.50`** causal effect! Re-check **M** and **C**: holdout $R^2$ jumps to **`94%`**, while $\hat{\theta}$ flips **negative**—recommending the exact wrong decision.*
+:::
+
+---
+
+## 4. DAG-Disciplined Double Machine Learning (`DML`) in Python
+
+Once the causal graph isolates the **valid back-door adjustment set** $W$ (excluding descendants $M$ and $C$), feeding $[T, W]$ into a single regularized GBDT or Lasso model $\hat{f}(T, W)$ still suffers from **regularization bias**: shrinkage on nonlinear nuisance terms $g(W)$ spills into $\hat{\theta}$ at slower-than-$\sqrt{N}$ rates.
+
+Chernozhukov et al. (2018)'s **Double / Debiased Machine Learning (`DML`)** solves nonlinear confounding via **cross-fitted Neyman orthogonalization**:
+
+1. Use $K$-fold cross-fitting to estimate out-of-fold outcome residuals $\tilde{Y}_i = Y_i - \hat{\ell}^{(-k(i))}(W_i)$ and **treatment-model residuals** $\tilde{T}_i = T_i - \hat{m}^{(-k(i))}(W_i)$ using any flexible ML learner.
+2. Solve the partialling-out score $\psi(O; \theta, \eta) = \big(Y - \ell(W) - \theta(T - m(W))\big)\big(T - m(W)\big)$, yielding:
+
+$$
+\hat{\theta}_{\text{DML}} \;=\; \frac{\sum_{i=1}^{N} \tilde{T}_i\,\tilde{Y}_i}{\sum_{i=1}^{N} \tilde{T}_i^2}
+$$
+
+Because $\psi$ satisfies **Neyman orthogonality** at the true parameters $(\theta_0, \eta_0)$ ($\partial_\eta \mathbb{E}[\psi(O; \theta_0, \eta_0)]\big|_{\eta=\eta_0} = 0$), first-order ML errors cancel out—delivering $\sqrt{N}$-consistent inference whenever the nuisance product error satisfies $\|\hat{m} - m_0\|_{L_2}\cdot\|\hat{\ell} - \ell_0\|_{L_2} = o_P(N^{-1/2})$ **and the control set obeys the causal DAG!**
+
+```python
+import numpy as np
+from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.metrics import r2_score
+from sklearn.model_selection import KFold
+
+rng = np.random.default_rng(2026)
+N = 5000
+
+# 1. Nonlinear pre-treatment confounders W (T <- W -> Y)
+W = rng.normal(0, 1, size=(N, 2))
+g_W = 1.4 * np.sin(W[:, 0]) + 0.8 * (W[:, 1] ** 2 - 1.0)
+m_W = 0.9 * W[:, 0] - 0.6 * W[:, 1] + 0.5 * (W[:, 0] > 0)
+
+# 2. Unobserved latent factor U (independent of T; drives Y and collider C)
+U = rng.normal(0, 1.8, size=N)
+T = m_W + rng.normal(0, 1.0, size=N)
+
+# 3. Post-treatment mediator M (T -> M -> Y) and pre-outcome collider C (T -> C <- U -> Y)
+M = 1.20 * T + rng.normal(0, 0.5, size=N)
+C = 1.35 * T + 1.45 * U + rng.normal(0, 0.55, size=N)
+
+# 4. Outcome Y: True total causal effect dE[Y | do(T)]/dT = 0.30 + 1.00*(1.20) = +1.500
+Y = 0.30 * T + 1.00 * M + g_W + 1.60 * U + rng.normal(0, 0.8, size=N)
+tr, te = slice(0, 3500), slice(3500, 5000)
+
+
+def run_dml_and_r2(S_controls: np.ndarray | None, label: str) -> None:
+    X_all = T[:, None] if S_controls is None else np.column_stack([T, S_controls])
+    gb = HistGradientBoostingRegressor(max_depth=4, random_state=0).fit(X_all[tr], Y[tr])
+    test_r2 = r2_score(Y[te], gb.predict(X_all[te]))
+
+    if S_controls is None:
+        t_res, y_res = T[tr] - T[tr].mean(), Y[tr] - Y[tr].mean()
+    else:
+        kf = KFold(n_splits=5, shuffle=True, random_state=42)
+        t_res, y_res = np.zeros(len(T[tr])), np.zeros(len(Y[tr]))
+        S_tr = S_controls[tr]
+        for f_tr, f_va in kf.split(S_tr):
+            mt = HistGradientBoostingRegressor(max_depth=3, random_state=0).fit(S_tr[f_tr], T[tr][f_tr])
+            my = HistGradientBoostingRegressor(max_depth=3, random_state=0).fit(S_tr[f_tr], Y[tr][f_tr])
+            t_res[f_va] = T[tr][f_va] - mt.predict(S_tr[f_va])
+            y_res[f_va] = Y[tr][f_va] - my.predict(S_tr[f_va])
+
+    theta = float((t_res @ y_res) / (t_res @ t_res))
+    psi = (y_res - theta * t_res) * t_res
+    se = float(np.sqrt(np.mean(psi ** 2) / (np.mean(t_res ** 2) ** 2) / len(t_res)))
+    print(f"{label:32s} | Test R² = {test_r2:.3f} | DML θ̂ = {theta:+.3f} ± {1.96 * se:.3f}")
+
+
+run_dml_and_r2(None, "1. Unadjusted [T only]")
+run_dml_and_r2(W, "2. DAG Back-Door [T, W] (VALID)")
+run_dml_and_r2(np.column_stack([W, M]), "3. + Mediator [T, W, M]")
+run_dml_and_r2(np.column_stack([W, C]), "4. + Collider [T, W, C]")
+run_dml_and_r2(np.column_stack([W, M, C]), "5. Kitchen-Sink [T, W, M, C]")
+```
+
+Verified output (`True Total Causal Effect = +1.500`):
+
+| Control Specification | Out-of-Sample Test $R^2$ | Cross-Fitted `DML` $\hat{\theta} \pm 1.96\,\text{SE}$ | Diagnosis |
+|---|---:|---:|---|
+| **1. Unadjusted `[T]`** | `0.462` | `+1.905 ± 0.071` | Confounded (`+27%` upward omitted-variable bias) |
+| **2. Valid DAG Back-Door `[T, W]`** | `0.558` | **`+1.560 ± 0.099`** | **Unbiased total causal effect** (`95%` CI covers `+1.500`) |
+| **3. + Mediator `[T, W, M]`** | `0.574` | `+0.309 ± 0.257` | Overcontrol (indirect path = `80%` of total effect absorbed) |
+| **4. + Pre-Outcome Collider `[T, W, C]`** | **`0.931`** | `+0.095 ± 0.043` | Collider bias (`R²` jumps `+37 pp`, `94%` of causal effect erased) |
+| **5. Kitchen-Sink `[T, W, M, C]`** | **`0.940` (#1 $R^2$!)** | **`-1.039 ± 0.096`** | **Complete sign reversal ($t = -21.2$) at peak $R^2$!** |
+
+---
+
+## 5. Five-Rule Graphical Feature Protocol for Production ML
+
+1. **Draw the DAG *before* running feature selection or `SHAP`.** Classify every candidate feature relative to decision variable $T$: pre-treatment common cause ($W$), pure instrument ($I_{\text{IV}}$), post-treatment mechanism ($M$), or common effect / collider ($C$, including pre-treatment M-colliders).
+2. **Never let holdout $R^2$ or cross-validation RMSE override causal admissibility.** If adding a candidate variable lifts $R^2$ sharply while shifting $\hat{\theta}$ abruptly, suspect a **collider or post-treatment descendant**—even if its database timestamp precedes $Y$.
+3. **Exclude descendants of $T$ (mediators and post-treatment proxies) when optimizing total policy impact**, unless explicitly estimating controlled direct or path-specific mediation effects.
+4. **Exclude pure instruments ($I_{\text{IV}} \to T$, $I_{\text{IV}} \not\to Y$) from conditioning sets.** Conditioning on instruments inflates estimator variance by shrinking $\text{Var}(\tilde{T})$ and triggers **bias amplification** whenever any residual unobserved confounding exists.
+5. **Apply cross-fitted `DML` strictly on the back-door-admissible pre-treatment set $W$**, pairing flexible ML nuisance learners with Neyman-orthogonal scores.
+
+## References
+
+- Pearl, J. (2009). *Causality: Models, Reasoning, and Inference* (2nd ed.). Cambridge University Press.
+- Cinelli, C., Forney, A., & Pearl, J. (2022). *A Crash Course in Good and Bad Controls*. Sociological Methods & Research.
+- Chernozhukov, V., Chetverikov, D., Demirer, M., Duflo, E., Hansen, C., Newey, W., & Robins, J. (2018). *Double/Debiased Machine Learning for Treatment and Structural Parameters*. The Econometrics Journal.
+- Hernán, M. A., & Robins, J. M. (2020). *Causal Inference: What If*. Chapman & Hall/CRC.

@@ -1,25 +1,32 @@
 ---
 title: "About"
-subtitle: "Industry data science background, core modeling focus, and research philosophy."
+subtitle: "Applied data science background, decision-modeling domains, and research principles."
 toc: false
 ---
 
-I am **Prakash Giri**, a data scientist and applied statistician based in **Chicago, IL**, with deep industry experience designing and deploying **statistical learning, causal inference, and experimentation systems** at scale.
+I am **Prakash Giri**, a data scientist and applied statistician based in **Chicago, IL**, specializing in **large-scale decision-making systems, causal inference, statistical learning, and multi-objective optimization**.
 
-Across years of production modeling work, a recurring theme stands out: **predictive accuracy on a static holdout split rarely guarantees good decisions.** Real-world interventions succeed or fail on causal identification, experimental rigor, calibrated uncertainty, and honest diagnostics when distributions shift. This site serves as my personal notebook exploring those foundations across data science and quantitative decision systems.
+In industry practice, my work centers on turning noisy observational and experimental data into **prescriptive allocation and ranking decisions**—spanning personalized **recommendation systems**, **Customer Lifetime Value (`LTV`) modeling**, **Marketing Mix & commercial investment allocation models**, and **multi-objective constrained optimization** where incremental lift, margin, and budget constraints must be balanced simultaneously.
 
-### Core Modeling & Data Science Focus
+Across those systems, one lesson repeats constantly: **high predictive fit ($R^2$ or AUC) on a passive holdout split does not mean a model will make the right decision when you intervene.** This site serves as my personal research notebook exploring the statistical, causal, and engineering foundations of reliable decision systems.
 
-- **Causal Inference & Quasi-Experimentation:** Estimating treatment effects and heterogeneous uplift when randomized trials are expensive or infeasible—using Double/Debiased Machine Learning (`DML`), structural DAGs (separating confounders from colliders and mediators), difference-in-differences, synthetic controls, and permutation falsification tests.
-- **Experimentation & Sequential Testing:** High-sensitivity online and offline experimental design, pre-exposure covariate variance reduction (`CUPED` / cross-fitted regression adjustment), interference/spillover diagnostics, and safe anytime-valid monitoring (`e-values` and ARL-calibrated `Page-CUSUM` detectors that eliminate continuous-peeking bias).
-- **Statistical Learning & Uncertainty Quantification:** Conformalized quantile regression (`Split CQR`, `ACI`), regularized gradient-boosted and Bayesian hierarchical modeling, tabular foundation models in small-sample regimes, and multi-stage exposure-bias mitigation.
-- **Empirical Forensics & Non-Stationary Decision Systems:** Point-in-time data hygiene, retrospective missingness/selection audits, global multiple-testing corrections (`DSR`), and fail-closed production guardrails.
+### Core Modeling & Engineering Domains
+
+- **Graphical Causal Inference & Incremental Allocation:** Designing ML pipelines around explicit Directed Acyclic Graphs (`DAGs`) so models adjust for true pre-treatment confounders without conditioning on post-treatment colliders or blindly blocking mediators—paired with Double/Debiased Machine Learning (`DML`), quasi-experiments, and response-curve estimation.
+- **Large-Scale Decision, LTV & Recommendation Systems:** Longitudinal customer value modeling, uplift-aware ranking, diminishing-returns investment allocation, and multi-objective optimization under real-world business and capacity constraints.
+- **Experimentation & Sequential Monitoring:** High-sensitivity A/B and geo/switchback experimental design, covariate variance reduction, interference diagnostics, anytime-valid `e-value` testing, and ARL-calibrated `Page-CUSUM` drift detectors.
+- **Statistical Learning & Quantitative Robustness:** Distribution-free conformal prediction (`Split CQR`, `ACI`), regularized gradient-boosted and Bayesian hierarchical models, point-in-time data forensics, and multi-trial Sharpe deflation (`DSR`).
 
 ### Research Principles
 
-1. **Identification before complexity.** A simple estimator with a valid causal identification strategy or clean randomized design beats a deep model trained on confounded features.
-2. **Uncertainty and sequential governance beat point forecasts.** Knowing *when a model does not know*—and detecting calibration decay in real time without false-alarm inflation—is essential in production.
-3. **Treat apparent lift as an artifact until falsified.** Most fragile wins disappear under selection-bias audits, permutation nulls, and out-of-time validation.
+1. **Graphical causal structure before feature selection ($R^2 \ne$ decision validity).**
+   Throwing every available variable into an auto-ML or gradient-boosted model optimizes passive correlation $\mathbb{E}[Y \mid X]$, not interventional impact $\mathbb{E}[Y \mid \text{do}(T = t)]$. Adding a downstream **collider** frequently delivers a dramatic jump in holdout $R^2$ while introducing severe selection bias—sometimes flipping the sign of the estimated action effect—whereas conditioning blindly on a **mediator** masks the very mechanism through which an investment or recommendation works. Explicit causal graphs must govern which features enter a decision model *before* predictive tuning or multi-objective optimization begins. *(Full derivation & interactive DAG simulator: [Note #09](research/09-graphical-causal-ml-colliders-mediators/index.qmd).)*
+2. **Separate estimation from constrained optimization.**
+   Multi-objective allocation solvers amplify estimation errors at the margin. Point forecasts without calibrated uncertainty intervals and diminishing-returns curvature routinely over-concentrate budgets into high-variance segments.
+3. **Uncertainty and sequential governance beat static benchmarks.**
+   Knowing *when a model does not know*—and detecting calibration or causal-regime drift online without continuous-peeking false alarms—is essential in production.
+4. **Treat apparent lift as an artifact until falsified.**
+   Fragile gains disappear under missingness forensics, permutation nulls, out-of-time validation, and realistic friction.
 
 ### Links
 
