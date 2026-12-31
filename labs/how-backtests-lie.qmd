@@ -1,0 +1,223 @@
+---
+title: "How Backtests Lie: Interactive Forensic Sandbox"
+subtitle: "Start with 100% zero-edge synthetic Gaussian noise and toggle four classic research bugs to manufacture a '2.5 Sharpe' mirage."
+author: "Prakash Giri"
+date: "2026-12-31"
+categories: [Interactive Lab, Quantitative Research, Forensics]
+---
+
+Every curve below is **hypothetical and simulated from pure zero-mean Gaussian white noise** ($\mu = 0$, true out-of-sample Sharpe $= 0.00$). Toggle or drag the four controls to see how subtle selection, coverage, alignment, and friction omissions fabricate convincing backtest equity curves—and watch **Global-`K` Deflated Sharpe (`DSR`)** diagnose selection inflation.
+
+::: {.ojs-panel}
+::: {.ojs-panel-title}
+Interactive Forensic Sandbox · Zero-Edge Synthetic Noise Under Four Classic Bugs
+:::
+
+```{ojs}
+//| echo: false
+viewof kSweep = Inputs.range([1, 200], {
+  value: 60,
+  step: 1,
+  label: "1. Multiple testing: best of K random trials"
+})
+
+viewof lookaheadLeak = Inputs.range([0.00, 0.12], {
+  value: 0.04,
+  step: 0.01,
+  label: "2. Alignment / Day-0 lookahead leak fraction"
+})
+
+viewof inclusionBps = Inputs.range([0, 10], {
+  value: 3,
+  step: 1,
+  label: "3. Survivorship / vendor inclusion tilt (bps/day)"
+})
+
+viewof ignoreCostBps = Inputs.range([0, 20], {
+  value: 10,
+  step: 2,
+  label: "4. Unmodeled execution friction (bps/day)"
+})
+```
+
+```{ojs}
+//| echo: false
+forensicSim = {
+  function mulberry32(seed) {
+    return function() {
+      let t = (seed += 0x6D2B79F5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normCdf(x) {
+    const sign = x >= 0 ? 1 : -1;
+    const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741;
+    const a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
+    const ax = Math.abs(x) / Math.SQRT2;
+    const t = 1.0 / (1.0 + p * ax);
+    const erf = sign * (1.0 - (((((a5*t + a4)*t) + a3)*t + a2)*t + a1)*t * Math.exp(-ax * ax));
+    return 0.5 * (1.0 + erf);
+  }
+  // Full 3-branch Peter J. Acklam inverse-normal rational approximation (accurate into extreme tails)
+  function normPpf(p) {
+    const a1 = -39.6968302866538, a2 = 220.946098424521, a3 = -275.928510446969;
+    const a4 = 138.357751867269, a5 = -30.6647980661472, a6 = 2.50662827745924;
+    const b1 = -54.4760987982241, b2 = 161.585836858041, b3 = -155.698979859887;
+    const b4 = 66.8013118877197, b5 = -13.2806815528857;
+    const c1 = -0.00778489400243029, c2 = -0.322396458041136, c3 = -2.40075827716184;
+    const c4 = -2.54973253934373, c5 = 4.37466414146497, c6 = 2.93816398269878;
+    const d1 = 0.00778469570904146, d2 = 0.32246712907004, d3 = 2.445134137143, d4 = 3.75440866190742;
+    const pLow = 0.02425, pHigh = 1.0 - pLow;
+    let q, r;
+    if (p < pLow) {
+      q = Math.sqrt(-2.0 * Math.log(p));
+      return (((((c1*q+c2)*q+c3)*q+c4)*q+c5)*q+c6) / ((((d1*q+d2)*q+d3)*q+d4)*q+1.0);
+    } else if (p <= pHigh) {
+      q = p - 0.5; r = q * q;
+      return (((((a1*r+a2)*r+a3)*r+a4)*r+a5)*r+a6)*q / (((((b1*r+b2)*r+b3)*r+b4)*r+b5)*r+1.0);
+    } else {
+      q = Math.sqrt(-2.0 * Math.log(1.0 - p));
+      return -(((((c1*q+c2)*q+c3)*q+c4)*q+c5)*q+c6) / ((((d1*q+d2)*q+d3)*q+d4)*q+1.0);
+    }
+  }
+
+  const rng = mulberry32(202612);
+  function randn() {
+    const u1 = Math.max(rng(), 1e-12);
+    const u2 = rng();
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  }
+
+  const T = 756; // 3 years of synthetic daily bars (504 IS + 252 true OOS)
+  const splitT = 504;
+  const sigma = 0.010;
+
+  const pool = [];
+  for (let k = 0; k < 200; k++) {
+    const raw = Array.from({ length: T }, () => randn() * sigma);
+    const isSlice = raw.slice(0, splitT);
+    const meanIS = isSlice.reduce((s, v) => s + v, 0) / splitT;
+    const varIS = isSlice.reduce((s, v) => s + (v - meanIS) ** 2, 0) / (splitT - 1);
+    const stdIS = Math.sqrt(varIS);
+    const srIS = (meanIS / stdIS) * Math.sqrt(252);
+    pool.push({ k, raw, isSlice, meanIS, stdIS, srIS });
+  }
+
+  let best = pool[0];
+  for (let k = 1; k < kSweep; k++) {
+    if (pool[k].srIS > best.srIS) best = pool[k];
+  }
+
+  let eqReported = 100.0;
+  let eqClean = 100.0;
+  const rows = [];
+  const repRets = [];
+
+  for (let t = 0; t < T; t++) {
+    const baseR = best.raw[t];
+    const leakGain = lookaheadLeak * Math.abs(baseR) * 2.2;
+    const survGain = inclusionBps * 1e-4;
+    const costDrag = ignoreCostBps * 1e-4;
+
+    if (t < splitT) {
+      const rRep = baseR + leakGain + survGain;
+      const rReal = baseR - costDrag;
+      repRets.push(rRep);
+      eqReported *= (1 + rRep);
+      eqClean *= (1 + rReal);
+    } else {
+      const rLive = baseR - costDrag;
+      eqReported *= (1 + rLive);
+      eqClean *= (1 + rLive);
+    }
+    rows.push({ day: t, series: "Reported Backtest → Live Launch", eq: eqReported });
+    rows.push({ day: t, series: "True Unbiased Net Reality", eq: eqClean });
+  }
+
+  const mRep = repRets.reduce((s, v) => s + v, 0) / repRets.length;
+  const sRep = Math.sqrt(repRets.reduce((s, v) => s + (v - mRep) ** 2, 0) / (repRets.length - 1));
+  const srRepAnn = (mRep / Math.max(1e-12, sRep)) * Math.sqrt(252);
+
+  // Sample skewness & Pearson kurtosis of selected IS winner for Mertens DSR denominator
+  const zScores = best.isSlice.map(v => (v - best.meanIS) / Math.max(1e-12, best.stdIS));
+  const skew = zScores.reduce((s, z) => s + z ** 3, 0) / splitT;
+  const kurt = zScores.reduce((s, z) => s + z ** 4, 0) / splitT;
+
+  const srD = best.srIS / Math.sqrt(252);
+  const emc = 0.5772156649015329;
+  let sr0D = 0.0;
+  if (kSweep > 1) {
+    const z1 = normPpf(1.0 - 1.0 / kSweep);
+    const z2 = normPpf(1.0 - 1.0 / (kSweep * Math.E));
+    sr0D = Math.sqrt(1.0 / (splitT - 1)) * ((1.0 - emc) * z1 + emc * z2);
+  }
+  const denom = Math.sqrt(Math.max(1e-12, (1.0 - skew * srD + ((kurt - 1.0) / 4.0) * srD * srD) / (splitT - 1)));
+  const dsrSelectionOnly = normCdf((srD - sr0D) / denom);
+
+  return { rows, splitT, srRepAnn, srCleanWinner: best.srIS, dsrSelectionOnly };
+}
+```
+
+```{ojs}
+//| echo: false
+html`
+<div class="kpi-strip">
+  <div class="kpi-box">
+    <div class="kpi-label">Reported Backtest Sharpe</div>
+    <div class="kpi-value" style="color: var(--lab-bad);">${forensicSim.srRepAnn.toFixed(2)}</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Selection-Only Sharpe (No Leaks)</div>
+    <div class="kpi-value">${forensicSim.srCleanWinner.toFixed(2)}</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Global-K Deflated Sharpe (Clean)</div>
+    <div class="kpi-value" style="color: ${forensicSim.dsrSelectionOnly >= 0.95 ? 'var(--lab-good)' : 'var(--lab-warn)'};">
+      ${(forensicSim.dsrSelectionOnly * 100).toFixed(1)}%
+    </div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">True Underlying Skill</div>
+    <div class="kpi-value">0.00 (White Noise)</div>
+  </div>
+</div>
+`
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 290,
+  marginLeft: 52,
+  marginRight: 18,
+  marginTop: 22,
+  style: { background: "transparent", fontSize: "12px" },
+  x: { label: "Synthetic trading days (Out-of-sample begins at day 504)" },
+  y: { label: "Indexed equity ($100 start)", grid: true },
+  color: {
+    legend: true,
+    domain: ["Reported Backtest → Live Launch", "True Unbiased Net Reality"],
+    range: ["#D9534F", "#2AA198"]
+  },
+  marks: [
+    Plot.ruleY([100], { stroke: "currentColor", strokeOpacity: 0.3 }),
+    Plot.ruleX([forensicSim.splitT], { stroke: "#D9534F", strokeDasharray: "4,3" }),
+    Plot.text([{ x: forensicSim.splitT + 8, label: "Out-of-sample begins →" }], {
+      x: "x", frameAnchor: "top", dy: 6, text: "label", textAnchor: "start", fill: "#D9534F", fontSize: 11
+    }),
+    Plot.lineY(forensicSim.rows, { x: "day", y: "eq", stroke: "series", strokeWidth: 2.1 })
+  ]
+})
+```
+
+*Notice a critical insight: **Deflated Sharpe (`DSR`) catches `K`-trial selection inflation, but `DSR` CANNOT rescue you if lookahead or survivorship bias polluted the return series itself!** Data-hygiene assertions ([Note #04](../research/04-four-silent-ways-backtests-lie/index.qmd)) must always run **before** statistical testing.*
+:::
+
+---
+
+## Companion Reading & Verification Code
+
+- Read the full forensic breakdown and Python assertions in [**Note #04: The Retrospective Inclusion Mirage**](../research/04-four-silent-ways-backtests-lie/index.qmd).
+- Run automated hygiene and promotion gates with [**`quant-eval-gates`**](quant-eval-gates.qmd).

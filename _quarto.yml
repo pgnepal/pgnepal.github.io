@@ -4,12 +4,12 @@ project:
   render:
     - "*.qmd"
     - "research/**/*.qmd"
+    - "labs/**/*.qmd"
 
 website:
   title: "Prakash Giri"
   description: "Applied machine learning, statistical rigor, and quantitative decision systems under uncertainty."
   site-url: "https://pgnepal.github.io"
-  favicon: ""
   page-navigation: false
   back-to-top-navigation: true
   bread-crumbs: false
@@ -31,9 +31,6 @@ website:
       - icon: github
         href: https://github.com/pgnepal
         aria-label: GitHub
-      - icon: linkedin
-        href: https://www.linkedin.com/
-        aria-label: LinkedIn
       - icon: rss
         href: research.xml
         aria-label: RSS Feed

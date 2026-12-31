@@ -20,7 +20,7 @@ Three common failure modes show up repeatedly in practice:
 3. **Static post-hoc calibration** fixes finite-sample overfitting on i.i.d. data, yet quietly collapses the moment the underlying variance regime changes.
 
 ::: {.column-margin}
-**Rule of thumb:** Never judge an uncertainty model by its in-sample coverage. Even regularized gradient-boosted quantile models targeting `90%` coverage routinely deliver `74%–82%` coverage out-of-sample on non-stationary tabular series.
+**Rule of thumb:** Never judge an uncertainty model by its in-sample coverage. Uncalibrated gradient-boosted quantile models targeting `90%` nominal coverage often materially under-cover out-of-sample on non-stationary tabular series.
 :::
 
 ---
@@ -78,16 +78,18 @@ $$
 \alpha_{t+1} = \alpha_t + \gamma\big(\alpha - \text{err}_t\big)
 $$
 
-where $\gamma > 0$ is the adaptation step size (typically $0.01 \le \gamma \le 0.08$), and $\hat{Q}_{1-\alpha_t}$ is recomputed over a rolling window of recent nonconformity scores.
+where $\gamma > 0$ is the adaptation step size (typically $0.01 \le \gamma \le 0.08$), and $\hat{Q}_{1-\alpha_t}$ is recomputed over recent nonconformity scores (returning $(-\infty, +\infty)$ whenever $\alpha_t \le 1/(n+1)$ under the exact unbounded convention).
 
 - **When a shock hits** and consecutive misses occur ($\text{err}_t = 1$), $\alpha_{t+1}$ shrinks immediately—pushing $1 - \alpha_{t+1}$ toward $1$ and **widening the interval** until coverage stabilizes.
 - **When volatility subsides** and every point lands inside the band ($\text{err}_t = 0$), $\alpha_{t+1}$ gradually rises—**tightening the band** back to avoid wasting width.
 
-Even under *arbitrary adversarial distribution shift* (zero exchangeability assumptions!), long-run average miscoverage is provably bounded around $\alpha$:
+Under the exact unbounded convention ($\alpha_t$ unclipped, outputting infinite width when $1 - \alpha_t \ge 1$), Gibbs & Candès (2021) prove that even under *arbitrary adversarial distribution shift* (zero exchangeability assumptions!), long-run average miscoverage converges to $\alpha$:
 
 $$
 \left|\frac{1}{T}\sum_{t=1}^{T}\text{err}_t - \alpha\right| \le \frac{\max(\alpha_1,\, 1-\alpha_1) + \gamma}{T\,\gamma}
 $$
+
+*(Note: In production pipelines where infinite intervals are operationally unusable, clamping $\alpha_t \in [\alpha_{\min}, \alpha_{\max}]$ over a finite rolling window serves as a practical bounded engineering controller—trading the theoretical worst-case infinite-band guarantee for finite interval widths.)*
 
 ---
 
@@ -162,12 +164,8 @@ sim = {
   const shockEnd = 165;
   const alpha = 1 - targetCoverage;
 
-  // Approximate normal z-score for static parametric baseline
-  const zMap = {
-    0.75: 1.150, 0.80: 1.282, 0.85: 1.440, 0.90: 1.645, 0.95: 1.960
-  };
+  // Peter J. Acklam's rational approximation for standard normal inverse CDF
   function normQuantile(p) {
-    // Rational approximation (Abramowitz-Stegun) for upper tail
     const a1 = -39.6968302866538, a2 = 220.946098424521, a3 = -275.928510446969;
     const a4 = 138.357751867269, a5 = -30.6647980661472, a6 = 2.50662827745924;
     const b1 = -54.4760987982241, b2 = 161.585836858041, b3 = -155.698979859887;
@@ -231,10 +229,13 @@ sim = {
     const sHigh = d.qHighRaw + staticQ;
     const sCov = (d.y >= sLow && d.y <= sHigh) ? 1 : 0;
 
-    // 3. Adaptive Conformal Inference (ACI) over rolling window
+    // 3. Bounded rolling Adaptive Conformal Inference (ACI)
     const hist = series.slice(Math.max(0, t - calWindow), t).map(r => r.score);
-    const qEff = alphaT <= 0.002
-      ? Math.max(...hist) * 1.15
+    const maxScore = Math.max(...hist);
+    const minScore = Math.min(...hist);
+    const spread = Math.max(1e-6, maxScore - minScore);
+    const qEff = Math.ceil((1 - alphaT) * (hist.length + 1)) > hist.length
+      ? maxScore + 0.25 * spread
       : quantile(hist, 1 - alphaT);
     const aLow = d.qLowRaw - qEff;
     const aHigh = d.qHighRaw + qEff;
@@ -294,15 +295,15 @@ html`
   </div>
   <div class="kpi-box">
     <div class="kpi-label">Shock Coverage · Parametric</div>
-    <div class="kpi-value" style="color: #C94A4A;">${(sim.metrics.paramShock * 100).toFixed(1)}%</div>
+    <div class="kpi-value" style="color: var(--lab-bad);">${(sim.metrics.paramShock * 100).toFixed(1)}%</div>
   </div>
   <div class="kpi-box">
     <div class="kpi-label">Shock Coverage · Static CQR</div>
-    <div class="kpi-value" style="color: #C98A2C;">${(sim.metrics.staticShock * 100).toFixed(1)}%</div>
+    <div class="kpi-value" style="color: var(--lab-warn);">${(sim.metrics.staticShock * 100).toFixed(1)}%</div>
   </div>
   <div class="kpi-box">
     <div class="kpi-label">Shock Coverage · Adaptive (ACI)</div>
-    <div class="kpi-value" style="color: #1F7A6E;">${(sim.metrics.aciShock * 100).toFixed(1)}%</div>
+    <div class="kpi-value" style="color: var(--lab-good);">${(sim.metrics.aciShock * 100).toFixed(1)}%</div>
   </div>
 </div>
 `
@@ -386,13 +387,19 @@ import numpy as np
 
 @dataclass
 class AdaptiveSplitCQR:
-    """Online Split Conformalized Quantile Regression with ACI feedback."""
+    """Online Split Conformalized Quantile Regression with ACI feedback.
+
+    Set `allow_infinite=True` (with `alpha_min <= 0`) to preserve Gibbs & Candes (2021)'s
+    exact distribution-free theorem (emitting (-inf, +inf) when ceil((1-alpha_t)*(n+1)) > n),
+    or leave `allow_infinite=False` for a practical bounded finite-width controller.
+    """
 
     alpha: float = 0.10
     gamma: float = 0.04
     window: int = 100
     alpha_min: float = 0.005
     alpha_max: float = 0.50
+    allow_infinite: bool = False
     _scores: deque[float] = field(init=False)
     _alpha_t: float = field(init=False)
 
@@ -418,9 +425,15 @@ class AdaptiveSplitCQR:
             raise RuntimeError("Call calibrate_initial() before predicting.")
         arr = np.sort(np.asarray(self._scores, dtype=float))
         n = len(arr)
-        q_level = np.clip(1.0 - self._alpha_t, 0.0, 1.0)
-        idx = int(np.clip(np.ceil(q_level * (n + 1)) - 1, 0, n - 1))
-        return float(arr[idx])
+        rank = int(np.ceil((1.0 - self._alpha_t) * (n + 1)))
+        if rank > n:
+            if self.allow_infinite:
+                return float("inf")
+            spread = max(1e-6, float(arr[-1] - arr[0]))
+            return float(arr[-1] + 0.25 * spread)
+        if rank <= 0:
+            return float("-inf") if self.allow_infinite else float(arr[0])
+        return float(arr[rank - 1])
 
     def predict_interval(self, q_low: float, q_high: float) -> tuple[float, float]:
         margin = self.current_margin()
@@ -692,14 +705,19 @@ raw_hits = (y_live >= raw_lo) & (y_live <= raw_hi)
 aci_hits = [conformal_bayes.update(X_live[i], y_live[i])["covered"] for i in range(len(y_live))]
 
 # Evaluate strictly during the post-shock regime (t >= 270 -> index >= 20 in X_live)
+gbr = SklearnQuantileAdapter(alpha=0.10, max_depth=4, random_state=42).fit(X_train, y_train)
+conformal_gbr = ConformalForecaster(gbr, alpha=0.10, gamma=0.04, window=60).calibrate(X_cal, y_cal)
+gbr_hits = [conformal_gbr.update(X_live[i], y_live[i])["covered"] for i in range(len(y_live))]
+
 print(f"Raw BayesianRidge post-shock coverage:   {np.mean(raw_hits[20:]):.1%}")
 print(f"Conformalized Bayes (ACI) post-shock:    {np.mean(aci_hits[20:]):.1%}")
+print(f"Conformalized HistGBR (ACI) post-shock:  {np.mean(gbr_hits[20:]):.1%}")
 ```
 
-Running this exact script under the `2.5x` heavy-tailed Student-$t$ shock (`target = 90.0%`):
+Running this exact synthetic script under the `2.5x` heavy-tailed Student-$t_4$ shock (`target = 90.0%`):
 
 - **Raw `BayesianRidge` post-shock coverage:** **`56.7%`** *(the Gaussian posterior predictive interval collapses under fat tails and regime shift).*
-- **Conformalized `BayesianRidge` + `ACI` post-shock coverage:** **`90.0%`** *(exact recovery to target coverage—and swapping in `SklearnQuantileAdapter` produces the same `90.0%` post-shock recovery).*
+- **Conformalized `BayesianRidge` + bounded `ACI` post-shock coverage:** **`90.0%`** *(and `SklearnQuantileAdapter` achieves **`90.0%`** post-shock coverage on the same series).*
 
 ### Quick Guide: Pairing Base Models With Conformal Calibration
 
@@ -724,7 +742,7 @@ Running this exact script under the `2.5x` heavy-tailed Student-$t$ shock (`targ
    Lower-tail conformal bounds (`q05` / `q10`) are extraordinarily effective at **blocking catastrophic left-tail risk** in negatively skewed problems (mean reversion, credit defaults, inventory stockouts). Be far more careful applying risk-averse tail vetoes to **positively skewed** opportunities where right-tail convexity naturally co-occurs with wider short-term variance.
 
 ::: {.column-margin}
-See [Research Graveyard #01](../../graveyard.qmd) for a concrete empirical breakdown of why applying `q05` vetoes to positively skewed setups backfires.
+See [Research Graveyard #01](../../graveyard.qmd#graveyard-01) for a concrete breakdown of why applying `q05` vetoes to positively skewed setups backfires.
 :::
 
 ---

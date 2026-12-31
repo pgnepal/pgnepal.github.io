@@ -1,39 +1,105 @@
 ---
 title: "Labs & Open Source"
-subtitle: "Non-proprietary statistical utilities, evaluation harnesses, and interactive simulations."
+subtitle: "Interactive browser simulations and non-proprietary statistical evaluation utilities."
 toc: false
 ---
 
-All public tooling here focuses strictly on **evaluation rigor, calibration, and risk infrastructure** — reusable statistical plumbing independent of any proprietary signal or live strategy.
+All public labs and packages focus strictly on **uncertainty calibration, sequential drift governance, forensic backtest hygiene, and portfolio risk mechanics** — zero-backend browser simulations on synthetic processes and reusable statistical plumbing independent of any proprietary strategy.
+
+## Interactive Browser Simulators
 
 ::: {.pillar-grid}
 ::: {.pillar-card}
 ::: {.pillar-num}
-LAB 01 · INTERACTIVE
+LAB 01 · UNCERTAINTY
 :::
 ### Conformal Drift Simulator
-Browser-native ObservableJS lab comparing parametric Gaussian intervals, static Split CQR, and Adaptive Conformal Inference (`ACI`) under sudden variance shocks.
+Compare parametric Gaussian intervals, static Split `CQR`, and Adaptive Conformal Inference (`ACI`) under sudden heavy-tailed volatility shocks.
 
-[Open inside Note #01 →](research/01-split-conformal-non-stationarity/index.qmd#interactive-simulator)
+[Launch Conformal Lab →](research/01-split-conformal-non-stationarity/index.qmd#interactive-simulator)
 :::
 
 ::: {.pillar-card}
 ::: {.pillar-num}
-LAB 02 · PLANNED OPEN SOURCE
+LAB 02 · SEQUENTIAL GOVERNANCE
 :::
-### `quant-promotion-gates`
-Lightweight Python toolkit for deterministic research hygiene: global-trial Deflated Sharpe (`DSR`), `Ex-Top-5` outlier stripping, doubled-friction stress checks, and paper-vs-backtest bootstrap drift tests.
+### Page-CUSUM E-Detector Kill-Switch
+Compare naive daily $p$-value peeking, plain betting e-processes, and ARL-calibrated Page-CUSUM e-detectors for fail-closed drift detection.
 
-*Status: Scoping clean public package.*
+[Launch Kill-Switch Lab →](research/02-anytime-valid-evalues-killswitch/index.qmd#interactive-killswitch)
 :::
 
 ::: {.pillar-card}
 ::: {.pillar-num}
-LAB 03 · PLANNED OPEN SOURCE
+LAB 03 · SKEWNESS
 :::
-### Residualized Cluster Risk
-Factor-neutral correlation clustering (`Stock - Beta × Market`) with Ledoit-Wolf shrinkage to prevent false portfolio freezes during macro volatility shocks.
+### Skewness vs. `q05` Tail Veto
+Vary regime payoff skewness and watch lower-tail ML vetoes rescue negatively skewed distributions while amputating positive-skew right tails.
 
-*Status: Extracting standalone NumPy/SciPy module.*
+[Launch Skewness Lab →](research/03-skewness-asymmetry-tail-risk-ml/index.qmd#lab-skewness)
+:::
+
+::: {.pillar-card}
+::: {.pillar-num}
+LAB 04 · FORENSICS
+:::
+### How Backtests Lie Sandbox
+Start with pure zero-edge Gaussian white noise and toggle `K`-trial selection, alignment leaks, inclusion bias, and friction blindness.
+
+[Launch Forensic Sandbox →](labs/how-backtests-lie.qmd)
+:::
+
+::: {.pillar-card}
+::: {.pillar-num}
+LAB 05 · MULTI-STAGE ML
+:::
+### Teacher-Forcing Exposure-Bias Curve
+Visualize why conditioning on ground-truth survival in chained multi-horizon regression inverts shared scale denominators out-of-sample.
+
+[Launch Chaining Lab →](research/05-teacher-forcing-denominator-trap/index.qmd#lab-chain)
+:::
+
+::: {.pillar-card}
+::: {.pillar-num}
+LAB 06 · MULTIPLE TESTING
+:::
+### Global-`K` Deflated Sharpe
+Interactive Bailey & López de Prado (`DSR`) calculator adjusting headline Sharpe for skewness, kurtosis, and cumulative trial count `K`.
+
+[Launch DSR Calculator →](research/06-five-layer-stress-testing-framework/index.qmd#lab-dsr)
+:::
+
+::: {.pillar-card}
+::: {.pillar-num}
+LAB 07 · CAUSAL NETWORKS
+:::
+### Confounded vs. Precision Graph
+Inject common macro shocks into a 3-cluster cross-section to compare confounded raw correlations against shrunk residualized partial correlations.
+
+[Launch Network Explorer →](research/07-causal-graphs-noisy-cross-sections/index.qmd#lab-graph)
+:::
+
+::: {.pillar-card}
+::: {.pillar-num}
+LAB 08 · CAPACITY
+:::
+### Finite-Slot Opportunity-Cost Lab
+Discrete-event capacity simulation showing how frequent low-payoff trades block clustered high-convexity arrivals—and how an idle-slot guard helps.
+
+[Launch Capacity Lab →](research/08-portfolio-mechanics-slot-displacement/index.qmd#lab-slots)
+:::
+:::
+
+## Open-Source Reference Packages
+
+::: {.pillar-grid}
+::: {.pillar-card}
+::: {.pillar-num}
+PYTHON TOOLKIT · MIT LICENSE
+:::
+### `quant-eval-gates`
+Dependency-light (`numpy` + `scipy`) Python verification toolkit bundling `deflated_sharpe_ratio`, `ex_top_k_audit`, `inclusion_bias_audit`, `exact_moo_returns`, `block_bootstrap_drawdown`, `walk_forward_correlation`, and `forward_paper_drift_gate`.
+
+[Read Documentation & Full Source →](labs/quant-eval-gates.qmd)
 :::
 :::

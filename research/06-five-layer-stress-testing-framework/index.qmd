@@ -1,0 +1,326 @@
+---
+title: "Beyond Sharpe: A 5-Layer Institutional Stress-Testing Framework"
+subtitle: "Why headline backtest Sharpe is nearly meaningless in isolation—and how PIT hygiene, Global-K DSR, Ex-Top-K, input-noise escalation, and WFC separate structural signal from luck."
+author: "Prakash Giri"
+date: "2026-12-30"
+categories: [Quantitative Research, Systems, Risk Engineering]
+description: "A five-gate promotion architecture for empirical decision models, with an interactive Global-K Deflated Sharpe calculator and reference Python code."
+---
+
+> **Note #06 · Summary.** Given enough feature combinations and parameter sweeps, modern compute can manufacture a `1.8` Sharpe ratio out of white noise. Durable systematic research treats every candidate model as *overfit until proven otherwise* across five orthogonal falsification gates: **Point-in-Time (`PIT`) data hygiene**, **Global-Trial Deflated Sharpe (`DSR`)**, **`Ex-Top-K` outlier stripping**, **Input-Noise Escalation & Moving-Block Bootstrapping**, and **Walk-Forward Parameter Correlation (`WFC`)**.
+
+## 1. Why Single-Metric Evaluation Fails
+
+A single annualized Sharpe ratio hides four distinct fragilities:
+
+1. **Selection inflation:** Picking the best of $K = 200$ experiments inflates expected maximum Sharpe even when every experiment has zero true skill.
+2. **Lottery-ticket concentration:** A multi-year equity curve can owe the majority of its excess return to three fortunate macro windfalls.
+3. **Knife-edge threshold fragility:** Decision boundaries ($\theta_1 < c_1$, $d_{\text{stop}} = c_2$) can memorize historical bar extremes and collapse if input prices are perturbed by `0.2` standard deviations of microstructure noise.
+4. **Regime-flipping parameter inversion:** Optimal in-sample stop or lookback parameters in a calm cycle often correlate *negatively* ($\rho < 0$) with optimal parameters in the next volatility regime.
+
+Below is a five-layer promotion architecture designed to test each failure mode deterministically.
+
+---
+
+## 2. Layer 1 & Layer 2: `PIT` Hygiene and Global-Trial Deflated Sharpe (`DSR`)
+
+Before computing any test statistic, **Layer 1** enforces survivorship-free Point-in-Time (`PIT`) constituent membership, explicit delisting haircuts on terminal events, and temporal purge gaps across train/calibration splits ([Note #04](../04-four-silent-ways-backtests-lie/index.qmd)).
+
+Once data hygiene passes, **Layer 2** adjusts the observed Sharpe ratio $\widehat{\text{SR}}$ for both **non-Gaussian return tails** (skewness $\hat{\gamma}_3$, Pearson kurtosis $\hat{\gamma}_4$) and **cumulative multiple testing** across $K$ trials.
+
+Following Bailey & López de Prado (2014), let $\widehat{\text{SR}}$ be the non-annualized per-period Sharpe ratio over $T$ observations, and let $\sigma_{\text{SR}}^2$ denote the cross-trial variance of Sharpe ratios across $K$ independent trials. The expected maximum Sharpe ratio under the zero-skill null is approximated via extreme-value theory ($\gamma_{\text{EM}} \approx 0.5772$):
+
+$$
+\text{SR}_0(K) \;=\; \sigma_{\text{SR}}\!\left[(1 - \gamma_{\text{EM}})\,\Phi^{-1}\!\left(1 - \frac{1}{K}\right) + \gamma_{\text{EM}}\,\Phi^{-1}\!\left(1 - \frac{1}{K e}\right)\right]
+$$
+
+Accounting for sample skewness $\hat{\gamma}_3$ and Pearson kurtosis $\hat{\gamma}_4$ (Gaussian $= 3$), the **Deflated Sharpe Ratio** probability is:
+
+$$
+\text{DSR} \;=\; \Phi\!\left(\frac{\big(\widehat{\text{SR}} - \text{SR}_0(K)\big)\sqrt{T - 1}}{\sqrt{1 - \hat{\gamma}_3\,\widehat{\text{SR}} + \frac{\hat{\gamma}_4 - 1}{4}\,\widehat{\text{SR}}^2}}\right)
+$$
+
+::: {.column-margin}
+**Independent vs. correlated trials:** Setting $\sigma_{\text{SR}}^2 = 1/(T - 1)$ with raw cumulative run count $K$ is a *conservative governance convention*. When sweeping highly correlated parameter grids, Bailey & López de Prado recommend estimating effective independent trial count $K_{\text{eff}} \le K$ (e.g., via eigenvalue clustering) alongside empirical cross-trial Sharpe variance.
+:::
+
+### Interactive Global-`K` Deflated Sharpe Calculator {#lab-dsr}
+
+Drag **Cumulative Trials (`K`)** from `1` up to `400` to watch an impressive-looking `1.25` annualized Sharpe ratio lose statistical significance over a 5-year sample:
+
+::: {.ojs-panel}
+::: {.ojs-panel-title}
+Interactive Lab · Global-Trial Deflated Sharpe Ratio (DSR)
+:::
+
+```{ojs}
+//| echo: false
+viewof obsSharpe = Inputs.range([0.50, 2.50], {
+  value: 1.25,
+  step: 0.05,
+  label: "Observed Annualized Sharpe"
+})
+
+viewof sampleYears = Inputs.range([2, 15], {
+  value: 5,
+  step: 0.5,
+  label: "Track record length (years)"
+})
+
+viewof kTrials = Inputs.range([1, 400], {
+  value: 180,
+  step: 1,
+  label: "Cumulative research trials (K)"
+})
+
+viewof retSkew = Inputs.range([-2.0, 1.5], {
+  value: -0.4,
+  step: 0.1,
+  label: "Daily return skewness (γ₃)"
+})
+
+viewof retKurt = Inputs.range([3.0, 12.0], {
+  value: 5.0,
+  step: 0.5,
+  label: "Daily return kurtosis (γ₄)"
+})
+```
+
+```{ojs}
+//| echo: false
+dsrCalc = {
+  function normCdf(x) {
+    const sign = x >= 0 ? 1 : -1;
+    const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741;
+    const a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
+    const ax = Math.abs(x) / Math.SQRT2;
+    const t = 1.0 / (1.0 + p * ax);
+    const erf = sign * (1.0 - (((((a5*t + a4)*t) + a3)*t + a2)*t + a1)*t * Math.exp(-ax * ax));
+    return 0.5 * (1.0 + erf);
+  }
+  function normPpf(p) {
+    const a1 = -39.6968302866538, a2 = 220.946098424521, a3 = -275.928510446969;
+    const a4 = 138.357751867269, a5 = -30.6647980661472, a6 = 2.50662827745924;
+    const b1 = -54.4760987982241, b2 = 161.585836858041, b3 = -155.698979859887;
+    const b4 = 66.8013118877197, b5 = -13.2806815528857;
+    const c1 = -0.00778489400243029, c2 = -0.322396458041136, c3 = -2.40075827716184;
+    const c4 = -2.54973253934373, c5 = 4.37466414146497, c6 = 2.93816398269878;
+    const d1 = 0.00778469570904146, d2 = 0.32246712907004, d3 = 2.445134137143, d4 = 3.75440866190742;
+    const pLow = 0.02425, pHigh = 1 - pLow;
+    let q, r;
+    if (p < pLow) {
+      q = Math.sqrt(-2 * Math.log(p));
+      return (((((c1*q+c2)*q+c3)*q+c4)*q+c5)*q+c6) / ((((d1*q+d2)*q+d3)*q+d4)*q+1);
+    } else if (p <= pHigh) {
+      q = p - 0.5; r = q * q;
+      return (((((a1*r+a2)*r+a3)*r+a4)*r+a5)*r+a6)*q / (((((b1*r+b2)*r+b3)*r+b4)*r+b5)*r+1);
+    } else {
+      q = Math.sqrt(-2 * Math.log(1 - p));
+      return -(((((c1*q+c2)*q+c3)*q+c4)*q+c5)*q+c6) / ((((d1*q+d2)*q+d3)*q+d4)*q+1);
+    }
+  }
+
+  const T = Math.round(sampleYears * 252);
+  const emc = 0.5772156649;
+
+  function computeDSR(K) {
+    const srD = obsSharpe / Math.sqrt(252);
+    const varD = 1.0 / (T - 1);
+    let sr0D = 0.0;
+    if (K > 1) {
+      const z1 = normPpf(1.0 - 1.0 / K);
+      const z2 = normPpf(1.0 - 1.0 / (K * Math.E));
+      sr0D = Math.sqrt(varD) * ((1 - emc) * z1 + emc * z2);
+    }
+    const denom = Math.sqrt(Math.max(1e-12, (1.0 - retSkew * srD + ((retKurt - 1.0) / 4.0) * srD * srD) / (T - 1)));
+    return { dsr: normCdf((srD - sr0D) / denom), sr0Ann: sr0D * Math.sqrt(252) };
+  }
+
+  const current = computeDSR(kTrials);
+  const single = computeDSR(1);
+  const curve = [];
+  for (let k = 1; k <= 400; k += 3) {
+    curve.push({ k, dsr: computeDSR(k).dsr });
+  }
+  return { current, single, curve };
+}
+```
+
+```{ojs}
+//| echo: false
+html`
+<div class="kpi-strip">
+  <div class="kpi-box">
+    <div class="kpi-label">Naive Single-Test PSR (K = 1)</div>
+    <div class="kpi-value">${(dsrCalc.single.dsr * 100).toFixed(1)}%</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Expected Null Max Sharpe (SR₀)</div>
+    <div class="kpi-value">${dsrCalc.current.sr0Ann.toFixed(2)}</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Global-K Deflated Sharpe (DSR)</div>
+    <div class="kpi-value" style="color: ${dsrCalc.current.dsr >= 0.95 ? 'var(--lab-good)' : 'var(--lab-bad)'};">
+      ${(dsrCalc.current.dsr * 100).toFixed(1)}%
+    </div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Gate Verdict (DSR ≥ 95%)</div>
+    <div class="kpi-value" style="color: ${dsrCalc.current.dsr >= 0.95 ? 'var(--lab-good)' : 'var(--lab-bad)'};">
+      ${dsrCalc.current.dsr >= 0.95 ? "PASS" : "HOLD / RESEARCH"}
+    </div>
+  </div>
+</div>
+`
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 225,
+  marginLeft: 48,
+  marginRight: 18,
+  marginTop: 16,
+  style: { background: "transparent", fontSize: "12px" },
+  x: { label: "Cumulative trials tested (K)" },
+  y: { label: "Deflated Sharpe probability", domain: [0, 1.02], grid: true, tickFormat: d => `${Math.round(d * 100)}%` },
+  marks: [
+    Plot.ruleY([0.95], { stroke: "#2AA198", strokeDasharray: "4,3" }),
+    Plot.text([{ k: 395, y: 0.97, label: "95% promotion bar" }], {
+      x: "k", y: "y", text: "label", textAnchor: "end", fill: "#2AA198", fontSize: 11
+    }),
+    Plot.lineY(dsrCalc.curve, { x: "k", y: "dsr", stroke: "currentColor", strokeWidth: 2 }),
+    Plot.dot([{ k: kTrials, dsr: dsrCalc.current.dsr }], {
+      x: "k", y: "dsr", r: 5.5,
+      fill: dsrCalc.current.dsr >= 0.95 ? "#2AA198" : "#D9534F"
+    })
+  ]
+})
+```
+:::
+
+---
+
+## 3. Layer 3: `Ex-Top-K` Outlier Concentration Audit
+
+Positive-skew strategies are expected to harvest right-tail winners—yet if deleting the **top $k = 5$ positive closed trades** over a multi-year window drops annualized return below an equal-weight universe baseline, the backtest relies heavily on a handful of non-repeatable outliers.
+
+- **Gate rule:** Strip up to $k = 5$ strictly positive closed winners, recompute annualized return over the identical calendar span, and require `Ex-Top-5` return to exceed the equal-weight benchmark while ensuring no single calendar year supplies more than `40%` of cumulative positive log return.
+
+---
+
+## 4. Layer 4: Input-Price Noise Escalation & Biased Moving-Block Bootstrap
+
+Standard parameter-grid plateau checks catch sensitivity to *explicit* parameters (`lookback = 50` vs. `45`/`55`), yet miss implicit overfitting hidden inside branching rules.
+
+### Input-Price Noise Escalation (`0.0σ → 1.0σ`)
+Perturb historical OHLCV bars with serial-order-preserving multiplicative log-noise scaled from $s \in [0.0, 1.0]$ times local bar range (preserving `Low <= Open, Close <= High`), and re-run the frozen system across multiple seeds:
+
+- **Genuine structural signal:** Performance decays **smoothly and monotonically** as noise rises.
+- **Overfit artifact:** Performance drops off a cliff at `0.1σ` or exhibits erratic non-monotonic jumps because rules memorized exact historical bar ticks.
+
+### 100,000-Path Biased Moving-Block Bootstrap Drawdown Audit
+A single historical path shows only *one* sequence order. Resampling `100,000` synthetic 252-day paths in contiguous `10-day` blocks (Künsch, 1989)—including an **adversarially tilted stress test** that overweights compounded-negative blocks—reveals `95th` and `99th` percentile Maximum Drawdown (`P95 MaxDD`, measured from initial capital peak `1.0`) before live deployment.
+
+---
+
+## 5. Layer 5: Walk-Forward Correlation (`WFC`) & Forward Drift Gate
+
+When sweeping a structural parameter grid $\theta \in \Theta$, high out-of-sample return on a single "winner" remains vulnerable to lucky regime alignment. **Walk-Forward Correlation (`WFC`)** computes the Spearman rank correlation $\rho(\text{IS}(\Theta), \text{OOS}(\Theta))$ across the parameter surface:
+
+- **$\rho \ge +0.50$ (Ordered Surface):** Parameter quality ranks consistently from in-sample to out-of-sample.
+- **$\rho \le 0$ (Regime Inversion Warning):** Common in single-cycle stop-width sweeps, signaling that parameters favored in calm regimes invert when volatility returns.
+
+Finally, any frozen model passing Layers 1–4 enters a **locked paper/shadow forward gate**: requiring $\ge 30$ closed out-of-sample paper trades across $\ge 60$ sessions with realized mean $R$ above the lower `90%` predictive bootstrap bound of historical trades and realized slippage inside the `2x` stress budget.
+
+---
+
+## Minimal Reference Implementation
+
+```python
+import numpy as np
+from scipy.stats import norm
+
+
+def deflated_sharpe_prob(
+    sr_annual: float,
+    n_daily_obs: int,
+    k_trials: int,
+    skew: float = 0.0,
+    kurt: float = 3.0,
+    cross_trial_sr_var_annual: float | None = None,
+) -> float:
+    """Global-trial Deflated Sharpe Ratio probability (Bailey & Lopez de Prado, 2014)."""
+    if kurt < skew * skew + 1.0 - 1e-9:
+        raise ValueError("Invalid moments: require kurt >= skew^2 + 1.")
+    sr_d = sr_annual / np.sqrt(252.0)
+    var_d = (
+        1.0 / (n_daily_obs - 1)
+        if cross_trial_sr_var_annual is None
+        else cross_trial_sr_var_annual / 252.0
+    )
+    emc = 0.5772156649015329
+    if k_trials <= 1:
+        sr0_d = 0.0
+    else:
+        z1 = norm.ppf(1.0 - 1.0 / k_trials)
+        z2 = norm.ppf(1.0 - 1.0 / (k_trials * np.e))
+        sr0_d = np.sqrt(var_d) * ((1.0 - emc) * z1 + emc * z2)
+
+    var_term = 1.0 - skew * sr_d + ((kurt - 1.0) / 4.0) * (sr_d ** 2)
+    if var_term <= 0.0:
+        raise ValueError("Non-positive Sharpe variance term.")
+    denom = np.sqrt(var_term / (n_daily_obs - 1))
+    return float(norm.cdf((sr_d - sr0_d) / denom))
+
+
+def block_bootstrap_max_dd(
+    daily_returns: np.ndarray,
+    n_paths: int = 20_000,
+    horizon_days: int = 252,
+    block_size: int = 10,
+    down_block_tilt: float = 0.08,
+    seed: int = 42,
+    chunk_size: int = 5_000,
+) -> dict[str, float]:
+    """Memory-chunked moving-block bootstrap MaxDD (Kunsch, 1989) from initial 1.0 peak."""
+    rng = np.random.default_rng(seed)
+    log_r = np.log1p(np.asarray(daily_returns, dtype=float))
+    starts = np.arange(0, len(log_r) - block_size + 1)
+    csum = np.concatenate([[0.0], np.cumsum(log_r)])
+    block_log_sums = csum[starts + block_size] - csum[starts]
+
+    weights = np.where(block_log_sums < 0.0, 1.0 + down_block_tilt, 1.0)
+    probs = weights / weights.sum()
+
+    n_blocks = int(np.ceil(horizon_days / block_size))
+    offsets = np.arange(block_size)[None, None, :]
+    max_dds = np.empty(n_paths, dtype=float)
+
+    done = 0
+    while done < n_paths:
+        m = min(chunk_size, n_paths - done)
+        chosen = rng.choice(starts, size=(m, n_blocks), p=probs)
+        idx = (chosen[:, :, None] + offsets).reshape(m, -1)[:, :horizon_days]
+        eq = np.exp(np.cumsum(log_r[idx], axis=1))
+        peaks = np.maximum(1.0, np.maximum.accumulate(eq, axis=1))
+        max_dds[done : done + m] = np.max(1.0 - eq / peaks, axis=1)
+        done += m
+
+    return {
+        "median_max_dd": float(np.quantile(max_dds, 0.50)),
+        "p95_max_dd": float(np.quantile(max_dds, 0.95)),
+        "p99_max_dd": float(np.quantile(max_dds, 0.99)),
+    }
+```
+
+::: {.column-margin}
+See [`quant-eval-gates`](../../labs/quant-eval-gates.qmd) in `Labs` for the full open-source verification suite bundling these gates.
+:::
+
+## References
+
+- Bailey, D. H., & López de Prado, M. (2014). *The Deflated Sharpe Ratio: Correcting for Selection Bias, Backtest Overfitting, and Non-Normality*. Journal of Portfolio Management.
+- Künsch, H. R. (1989). *The Jackknife and the Bootstrap for General Stationary Observations*. Annals of Statistics.
+- Politis, D. N., & Romano, J. P. (1994). *The Stationary Bootstrap*. JASA.
+- White, H. (2000). *A Reality Check for Data Snooping*. Econometrica.

@@ -1,0 +1,328 @@
+---
+title: "Causal Graphs in Noisy Cross-Sections: Factor Residualization & Permutation Nulls"
+subtitle: "Why raw correlation matrices fail during macro shocks—and how shrunk partial-correlation precision graphs plus node-permutation nulls separate structural spillover from confounding."
+author: "Prakash Giri"
+date: "2026-12-31"
+categories: [Applied ML, Causal Inference, Quantitative Research]
+description: "Causal DAG confounding in cross-sectional networks, standardized Ledoit-Wolf partial-correlation precision graphs, and permutation falsification tests."
+---
+
+> **Note #07 · Summary.** In cross-sectional systems—equities, regional demand grids, or multi-sensor networks—raw pairwise correlations spike toward `1.0` whenever a global shock hits. Treating a raw correlation matrix as a network graph commits a classic **causal confounding error** ($M_t \to R_{i,t}$ and $M_t \to R_{j,t}$). Recovering genuine structural edges requires (1) **factor residualization**, (2) **standardized shrunk precision-matrix estimation**, and (3) **graph permutation nulls** to falsify spurious "network momentum" signals.
+
+## 1. The Confounder Trap in Raw Correlation Networks
+
+Consider $P$ cross-sectional units observed over a rolling window of $T$ steps:
+
+$$
+R_{i,t} \;=\; \beta_i\,M_t + \gamma_i\,S_{g(i),t} + \varepsilon_{i,t}
+$$
+
+where $M_t$ is a broad common shock, $S_{g(i),t}$ is a latent cluster factor with factor loading $\gamma_i$, and $\varepsilon_{i,t}$ is unit-specific noise. In causal DAG terms, $M_t$ is an **unconditioned common cause (fork / confounder)** of every pair $(R_{i,t}, R_{j,t})$:
+
+$$
+R_{i,t} \;\longleftarrow\; M_t \;\longrightarrow\; R_{j,t}
+$$
+
+Even when two units belong to **independent latent clusters** ($S_{g(i),t} \perp S_{g(j),t}$ for $g(i) \ne g(j)$, and $\varepsilon_i \perp \varepsilon_j$), their raw pairwise correlation equals:
+
+$$
+\text{Corr}(R_i, R_j) \;=\; \frac{\beta_i \beta_j\,\text{Var}(M_t)}{\sqrt{\big(\beta_i^2\text{Var}(M_t) + \sigma_i^2\big)\big(\beta_j^2\text{Var}(M_t) + \sigma_j^2\big)}}
+$$
+
+During a macro volatility shock ($\text{Var}(M_t)$ jumps $4\times$), **$\text{Corr}(R_i, R_j) \to 0.75+$ across completely unrelated clusters!**
+
+::: {.column-margin}
+**Operational failure mode:** Risk engines that cap exposure "per correlated cluster ($\rho \ge 0.70$)" using raw rolling returns collapse the entire universe into one giant cluster immediately after a broad shock—halting deployment right as dispersion recovers.
+:::
+
+---
+
+## 2. Interactive Explorer: Confounded Correlation vs. Precision Partial Correlation {#lab-graph}
+
+Drag **Common Macro Shock Volatility ($\sigma_M$)** upward to watch raw pairwise correlations fuse three independent 4-node clusters into one false block—while inverting the **Shrunk Residual Correlation Matrix ($\hat{\Omega} = (0.80\hat{C}_E + 0.20 I)^{-1}$)** isolates true direct partial correlations and keeps off-cluster edges near `0.00`:
+
+::: {.ojs-panel}
+::: {.ojs-panel-title}
+Interactive Lab · Confounded Raw Correlation vs. Shrunk Residual Partial Correlation
+:::
+
+```{ojs}
+//| echo: false
+viewof macroVol = Inputs.range([0.005, 0.045], {
+  value: 0.028,
+  step: 0.003,
+  label: "Macro confounder shock volatility (σ_M)"
+})
+
+viewof clusterVol = Inputs.range([0.005, 0.025], {
+  value: 0.015,
+  step: 0.002,
+  label: "True latent cluster coupling (σ_C)"
+})
+```
+
+```{ojs}
+//| echo: false
+graphSim = {
+  function mulberry32(seed) {
+    return function() {
+      let t = (seed += 0x6D2B79F5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rng = mulberry32(1337);
+  function randn() {
+    const u1 = Math.max(rng(), 1e-12);
+    const u2 = rng();
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  }
+
+  // Gauss-Jordan matrix inversion for symmetric PD P x P matrix
+  function invertMatrix(A) {
+    const n = A.length;
+    const aug = A.map((row, i) => [
+      ...row,
+      ...Array.from({ length: n }, (_, j) => (i === j ? 1.0 : 0.0))
+    ]);
+    for (let col = 0; col < n; col++) {
+      let piv = col;
+      for (let r = col + 1; r < n; r++) {
+        if (Math.abs(aug[r][col]) > Math.abs(aug[piv][col])) piv = r;
+      }
+      [aug[col], aug[piv]] = [aug[piv], aug[col]];
+      const div = aug[col][col];
+      for (let j = 0; j < 2 * n; j++) aug[col][j] /= div;
+      for (let r = 0; r < n; r++) {
+        if (r !== col) {
+          const factor = aug[r][col];
+          for (let j = 0; j < 2 * n; j++) aug[r][j] -= factor * aug[col][j];
+        }
+      }
+    }
+    return aug.map(row => row.slice(n));
+  }
+
+  const T = 90;
+  const P = 12; // 3 true clusters of 4 nodes each: [0..3], [4..7], [8..11]
+  const mkt = Array.from({ length: T }, () => randn() * macroVol);
+  const cShocks = [0, 1, 2].map(() => Array.from({ length: T }, () => randn() * clusterVol));
+  const betas = Array.from({ length: P }, () => 0.85 + 0.65 * rng());
+
+  const R = Array.from({ length: P }, (_, i) => {
+    const cid = Math.floor(i / 4);
+    return Array.from({ length: T }, (_, t) => betas[i] * mkt[t] + cShocks[cid][t] + randn() * 0.013);
+  });
+
+  function corrPair(a, b) {
+    const n = a.length;
+    const ma = a.reduce((s, v) => s + v, 0) / n;
+    const mb = b.reduce((s, v) => s + v, 0) / n;
+    let num = 0, da = 0, db = 0;
+    for (let t = 0; t < n; t++) {
+      const xa = a[t] - ma, xb = b[t] - mb;
+      num += xa * xb; da += xa * xa; db += xb * xb;
+    }
+    return num / Math.sqrt(Math.max(1e-15, da * db));
+  }
+
+  // Demeaned OLS residualization against mkt
+  const mMean = mkt.reduce((s, v) => s + v, 0) / T;
+  const mCent = mkt.map(v => v - mMean);
+  const mVar = mCent.reduce((s, v) => s + v * v, 0);
+  const E = R.map(ri => {
+    const rMean = ri.reduce((s, v) => s + v, 0) / T;
+    const rCent = ri.map(v => v - rMean);
+    const bHat = rCent.reduce((s, v, t) => s + v * mCent[t], 0) / Math.max(1e-15, mVar);
+    return rCent.map((v, t) => v - bHat * mCent[t]);
+  });
+
+  // Build shrunk residual correlation matrix (0.80 * C_E + 0.20 * I) and invert to precision Omega
+  const shrunkCorr = Array.from({ length: P }, (_, i) =>
+    Array.from({ length: P }, (_, j) => (i === j ? 1.0 : 0.80 * corrPair(E[i], E[j])))
+  );
+  const omega = invertMatrix(shrunkCorr);
+
+  const cells = [];
+  let sumRawCross = 0, sumPartCross = 0, cntCross = 0;
+  let sumPartWithin = 0, cntWithin = 0;
+
+  for (let i = 0; i < P; i++) {
+    for (let j = 0; j < P; j++) {
+      const rRaw = i === j ? 1.0 : corrPair(R[i], R[j]);
+      const pCorr = i === j
+        ? 1.0
+        : -omega[i][j] / Math.sqrt(Math.max(1e-15, omega[i][i] * omega[j][j]));
+      const sameCluster = Math.floor(i / 4) === Math.floor(j / 4);
+      if (i !== j) {
+        if (sameCluster) { sumPartWithin += pCorr; cntWithin++; }
+        else { sumRawCross += rRaw; sumPartCross += pCorr; cntCross++; }
+      }
+      cells.push({ panel: "1. Raw Pairwise Correlation (Confounded)", i: `N${i+1}`, j: `N${j+1}`, rho: rRaw });
+      cells.push({ panel: "2. Precision Partial Correlation (Residualized)", i: `N${i+1}`, j: `N${j+1}`, rho: pCorr });
+    }
+  }
+
+  return {
+    cells,
+    avgRawCross: sumRawCross / cntCross,
+    avgPartCross: sumPartCross / cntCross,
+    avgPartWithin: sumPartWithin / cntWithin
+  };
+}
+```
+
+```{ojs}
+//| echo: false
+html`
+<div class="kpi-strip">
+  <div class="kpi-box">
+    <div class="kpi-label">Off-Cluster Raw Correlation</div>
+    <div class="kpi-value" style="color: ${graphSim.avgRawCross > 0.45 ? 'var(--lab-bad)' : 'inherit'};">
+      ${graphSim.avgRawCross.toFixed(2)}
+    </div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Off-Cluster Partial Correlation</div>
+    <div class="kpi-value" style="color: var(--lab-good);">${graphSim.avgPartCross.toFixed(2)}</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Within-Cluster Partial Correlation</div>
+    <div class="kpi-value" style="color: var(--lab-good);">${graphSim.avgPartWithin.toFixed(2)}</div>
+  </div>
+</div>
+`
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 275,
+  marginLeft: 42,
+  marginBottom: 38,
+  marginTop: 28,
+  fx: { label: null },
+  x: { label: null, domain: Array.from({ length: 12 }, (_, k) => `N${k+1}`) },
+  y: { label: null, domain: Array.from({ length: 12 }, (_, k) => `N${k+1}`) },
+  color: { type: "diverging", scheme: "RdBu", pivot: 0, domain: [-1.0, 1.0], legend: true, label: "Correlation / Partial ρ" },
+  style: { background: "transparent", fontSize: "11px" },
+  marks: [
+    Plot.cell(graphSim.cells, { x: "i", y: "j", fx: "panel", fill: "rho", inset: 0.6 })
+  ]
+})
+```
+:::
+
+---
+
+## 3. Standardized Shrunk Precision Matrices
+
+Even after stripping broad factors ($e_{i,t} = R_{i,t} - \hat{\beta}_i^{\top} F_t$), two nodes $i$ and $k$ can show indirect correlation simply because both connect through hub node $j$ ($i - j - k$). Moreover, when sample window $T$ is comparable to dimension $P$, the sample covariance matrix is ill-conditioned.
+
+A subtle detail matters when applying Ledoit-Wolf shrinkage ($\hat{\Sigma}_{\text{LW}} = (1 - \delta)\hat{\Sigma} + \delta \mu I_P$): **standardize each residual series $e_{i,t}$ to unit variance first**! Shrinking an unstandardized covariance matrix toward $\mu I_P$ shrinks volatile nodes much harder than quiet nodes, distorting partial correlations. On standardized residuals:
+
+1. **Shrinkage Correlation ($\hat{C}_{\text{LW}}$):** Fit Ledoit-Wolf on unit-variance standardized residuals, guaranteeing strict positive-definiteness (`cond` bounded).
+2. **Precision Matrix ($\hat{\Omega} = \hat{C}_{\text{LW}}^{-1}$):** Convert off-diagonal precision entries into **partial correlations** conditioning on all remaining $P - 2$ units:
+
+$$
+\hat{\rho}_{ij \mid -(i,j)} \;=\; -\frac{\hat{\Omega}_{ij}}{\sqrt{\hat{\Omega}_{ii}\,\hat{\Omega}_{jj}}}
+$$
+
+---
+
+## 4. Falsifying Spurious "Graph Spillover" With Permutation Nulls
+
+Suppose you construct a lagged partial-correlation adjacency matrix $W_{t-L}$ (lagged by $L$ periods so graph estimation cannot leak contemporaneous shocks) and compute a **peer-diffusion feature**:
+
+$$
+z_{i,t} \;=\; \sum_{j \ne i} \widetilde{W}_{ij, t-L}\,x_{j,t}
+$$
+
+where $\widetilde{W}$ is row-normalized and $x_{j,t}$ is a node-level state.
+
+Even if $z_{i,t}$ shows a positive $t$-stat predicting $R_{i,t+h}$, **that does not automatically prove the specific pairwise edges of $W_{t-L}$ carry causal spillover!** Any positive cross-sectional average can pick up a broad group mean-reversion or momentum effect.
+
+### Node-Label Permutation & Edge-Rewiring Null Tests
+
+To prove that **specific pairwise edge alignments** matter beyond cross-sectional averaging:
+
+1. **Node-Label Permutation Null:** Generate $B = 500$ null adjacency matrices $\{W^{(b)} = P_b W P_b^{\top}\}_{b=1}^{B}$ by permuting node identities—preserving the exact global spectrum and graph motif structure of $W$ while breaking true node-to-peer alignment. *(For heterogeneous hub networks where each individual node's degree must also stay fixed, apply Maslov-Sneppen double-edge swaps.)*
+2. Recompute out-of-sample cross-sectional Information Coefficient $\text{IC}^{(b)}$ on each null graph and require:
+
+$$
+p_{\text{null}} \;=\; \frac{1 + \sum_{b=1}^{B} \mathbb{1}\!\left\{\text{IC}^{(b)} \ge \text{IC}_{\text{obs}}\right\}}{B + 1} \;<\; 0.05
+$$
+
+::: {.column-margin}
+**Diagnostic discipline:** Always test candidate graph-diffusion signals against both a leave-one-out sector/group average and a $500$-draw graph permutation null. When $p_{\text{null}}$ is large (e.g., $> 0.20$), apparent message-passing lift is indistinguishable from a generic cross-sectional mean.
+:::
+
+```python
+import numpy as np
+from sklearn.covariance import LedoitWolf
+
+
+def residualized_partial_corr(
+    returns_txp: np.ndarray,
+    factors_txk: np.ndarray,
+) -> np.ndarray:
+    """Estimate factor-residualized, standardized Ledoit-Wolf partial correlations."""
+    X_f = np.column_stack([np.ones(len(factors_txk)), factors_txk])
+    betas, *_ = np.linalg.lstsq(X_f, returns_txp, rcond=None)
+    residuals = returns_txp - X_f @ betas
+
+    # Standardize residuals to unit variance so isotropic mu*I shrinkage is scale-invariant
+    std = np.maximum(residuals.std(axis=0, ddof=1, keepdims=True), 1e-12)
+    z_resid = residuals / std
+
+    cov_lw = LedoitWolf().fit(z_resid).covariance_
+    if np.linalg.cond(cov_lw) > 1e8:
+        raise RuntimeError("Shrunk residual covariance remains ill-conditioned.")
+    omega = np.linalg.inv(cov_lw)
+
+    diag_inv = 1.0 / np.sqrt(np.maximum(np.diag(omega), 1e-12))
+    partial_corr = -omega * np.outer(diag_inv, diag_inv)
+    np.fill_diagonal(partial_corr, 1.0)
+    return partial_corr
+
+
+def node_permutation_pvalue(
+    W_adj: np.ndarray,
+    node_signal_txp: np.ndarray,
+    forward_target_txp: np.ndarray,
+    n_perm: int = 500,
+    seed: int = 42,
+) -> dict[str, float]:
+    """Falsification test comparing graph spillover IC against node-permuted isomorphic nulls."""
+    rng = np.random.default_rng(seed)
+    W = W_adj.copy()
+    np.fill_diagonal(W, 0.0)
+    row_sums = np.maximum(np.abs(W).sum(axis=1, keepdims=True), 1e-12)
+    W_norm = W / row_sums
+
+    def mean_xs_ic(weights: np.ndarray) -> float:
+        spill = node_signal_txp @ weights.T
+        s_c = spill - spill.mean(axis=1, keepdims=True)
+        y_c = forward_target_txp - forward_target_txp.mean(axis=1, keepdims=True)
+        num = (s_c * y_c).sum(axis=1)
+        den = np.sqrt(np.maximum((s_c ** 2).sum(axis=1) * (y_c ** 2).sum(axis=1), 1e-15))
+        return float(np.mean(num / den))
+
+    obs_ic = mean_xs_ic(W_norm)
+    null_ics = np.empty(n_perm, dtype=float)
+    p_nodes = W.shape[0]
+    for b in range(n_perm):
+        perm = rng.permutation(p_nodes)
+        W_null = W_norm[perm][:, perm]
+        null_ics[b] = mean_xs_ic(W_null)
+
+    pval = float((1 + np.sum(null_ics >= obs_ic)) / (n_perm + 1))
+    return {"obs_ic": obs_ic, "null_mean_ic": float(null_ics.mean()), "p_null": pval}
+```
+
+## References
+
+- Ledoit, O., & Wolf, M. (2004). *A Well-Conditioned Estimator for Large-Dimensional Covariance Matrices*. Journal of Multivariate Analysis.
+- Maslov, S., & Sneppen, K. (2002). *Specificity and Stability in Topology of Protein Networks*. Science.
+- Pearl, J. (2009). *Causality: Models, Reasoning, and Inference* (2nd ed.). Cambridge University Press.

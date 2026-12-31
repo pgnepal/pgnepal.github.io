@@ -1,40 +1,95 @@
 ---
 title: "Research Graveyard"
-subtitle: "Hypotheses that looked compelling on paper and failed rigorous out-of-sample testing."
+subtitle: "Hypotheses that looked compelling on paper and failed rigorous out-of-sample or synthetic falsification."
 toc: true
 ---
 
-In applied machine learning and quantitative research, **knowing what fails—and exactly *why* it fails—is often more valuable than a shiny new model**. Below is a running ledger of plausible ideas that broke under clean empirical validation.
+In applied machine learning and quantitative research, **knowing what fails—and exactly *why* it fails—is often more valuable than a shiny new model**. Below is a running ledger of plausible modeling patterns that broke under formal stress testing. *(Numerical thresholds below reflect illustrative research governance conventions on synthetic and stylized studies, not universal physical constants or investment advice.)*
 
-::: {.graveyard-entry}
+::: {.graveyard-entry #graveyard-01}
 [NEGATIVE RESULT]{.lab-badge} [DISTRIBUTION SKEW]{.lab-badge}
 
 ### 01. Applying Left-Tail Risk Vetoes (`q05`) to Positively Skewed Processes
-**Hypothesis:** Train a probabilistic model to estimate the 5th-percentile worst-case outcome (`q05`) and reject the "riskiest" decile of entries to reduce drawdowns.
+**Hypothesis:** Train a probabilistic model to estimate the 5th-percentile worst-case outcome (`q05`) and reject the "riskiest" deciles of candidates to reduce drawdowns.
 
-**Why it failed:** When a process is **positively skewed** (small bounded losses, rare large right-tail outcomes), high volatility is strongly coupled with right-tail convexity. A risk-averse `q05` model systematically labels the highest-convexity candidates as "most dangerous" and vetoes them, collapsing right-tail expectancy while keeping low-volatility noise.
+**Why it failed:** When a process is **positively skewed** (losses mechanically truncated at a fixed $-1R$ stop, rare large right-tail outcomes), short-horizon variance is positively coupled with right-tail convexity. A risk-averse `q05` filter systematically labels high-convexity candidates as "most dangerous" and vetoes them, slashing right-tail expectancy while retaining low-volatility noise.
 
-**Durable rule:** Tail-risk vetoes belong on **negatively skewed** setups (where rare crashes dominate), not on positively skewed processes where hard stops already truncate the left tail.
+**Governance rule:** Apply tail-risk vetoes to **negatively skewed** hazards (where unstopped crashes dominate), rather than positively skewed processes whose left tail is already truncated. *(Derivation & interactive lab: [Note #03](research/03-skewness-asymmetry-tail-risk-ml/index.qmd).)*
 :::
 
-::: {.graveyard-entry}
-[NEGATIVE RESULT]{.lab-badge} [PORTFOLIO RISK]{.lab-badge}
+::: {.graveyard-entry #graveyard-02}
+[NEGATIVE RESULT]{.lab-badge} [CAUSAL CONFOUNDING]{.lab-badge}
 
-### 02. Raw Correlation Caps During Macro Volatility Shocks
-**Hypothesis:** Cap portfolio exposure per correlated cluster using rolling 20-day raw pairwise correlations to avoid hidden theme concentration.
+### 02. Raw Correlation Caps During Common-Factor Shocks
+**Hypothesis:** Cap exposure per correlated cluster using rolling short-window raw pairwise correlations to avoid hidden theme concentration.
 
-**Why it failed:** Immediately after a broad market selloff, beta dominates every asset's variance. Pairwise correlations across completely unrelated sectors temporarily spike above `0.75`, causing the cluster cap to mistake the entire universe for a single bet and starve the portfolio of exposure right at V-bottom recoveries.
+**Why it failed:** During a broad macro shock, common-factor variance dominates individual variance ($R_i \leftarrow M_t \rightarrow R_j$). Pairwise correlations across unrelated clusters spike simultaneously, causing raw correlation caps to collapse the entire cross-section into a single blocked group right as recovery begins.
 
-**Durable rule:** Residualize asset returns against the broad market factor *before* computing correlation clusters, and pair volatility brakes with an explicit breadth-recovery release.
+**Governance rule:** Strip common factors before estimating shrunk covariance or partial-correlation precision graphs. *(Derivation & interactive lab: [Note #07](research/07-causal-graphs-noisy-cross-sections/index.qmd).)*
 :::
 
-::: {.graveyard-entry}
+::: {.graveyard-entry #graveyard-03}
 [NEGATIVE RESULT]{.lab-badge} [CAPACITY / OPPORTUNITY COST]{.lab-badge}
 
-### 03. Adding Positive-EV Sub-Strategies Inside Fixed-Slot Portfolios
-**Hypothesis:** Any sub-strategy with positive standalone expected value (`E[R] > 0`) should improve overall portfolio compounding when added to an existing system.
+### 03. Unrestricted Slot Sharing With Low-Expectancy Sub-Strategies
+**Hypothesis:** Any uncorrelated secondary signal stream with positive standalone expected value ($\mathbb{E}[R] > 0$) should improve compounding when added to a finite-$M$-slot portfolio.
 
-**Why it failed:** Under a fixed capital or slot constraint, low-expectancy, high-turnover trades **displace** high-convexity opportunities. Even when the secondary sleeve had a positive win rate and positive standalone PnL, tying up finite slots materially reduced total portfolio CAGR.
+**Why it failed:** Under finite slot capacity, high-frequency, low-payoff arrivals saturate open slots and **block** clustered high-convexity arrivals, materially lowering terminal wealth despite positive standalone expectancy.
 
-**Durable rule:** Never evaluate a sleeve in isolation when capacity is bounded; measure *marginal portfolio contribution net of displacement*, and restrict lower-expectancy sleeves to genuinely idle capital.
+**Governance rule:** Evaluate secondary streams inside the shared finite-slot simulator net of blocking cost, and restrict lower-expectancy streams to genuinely idle capacity. *(Interactive simulation: [Note #08](research/08-portfolio-mechanics-slot-displacement/index.qmd).)*
+:::
+
+::: {.graveyard-entry #graveyard-04}
+[NEGATIVE RESULT]{.lab-badge} [DATA FORENSICS]{.lab-badge}
+
+### 04. Unverified Coverage in Retrospective Fundamental & Alt-Data Tables
+**Hypothesis:** Add a non-vetoing fundamental ranking tie-breaker using timestamp-accurate historical records, assigning a neutral fallback score when a record is missing.
+
+**Why it failed:** Many vendor tables backfill surviving entities far more completely than entities that stagnated or delisted years ago. Even when a feature has `0.000` predictive correlation inside covered observations, rewarding `present` over `missing` silently harvests retrospective survivorship bias.
+
+**Governance rule:** Require high point-in-time coverage (e.g., $\ge 95\%$) across historical delistings and verify statistically significant rank IC *strictly inside* covered rows before simulation. *(Forensic code: [Note #04](research/04-four-silent-ways-backtests-lie/index.qmd).)*
+:::
+
+::: {.graveyard-entry #graveyard-05}
+[NEGATIVE RESULT]{.lab-badge} [MULTI-STAGE ML]{.lab-badge}
+
+### 05. Default Teacher-Forced `RegressorChain(cv=None)` With Shared Scale Denominators
+**Hypothesis:** Chain early adverse excursion ($Y_1$) into long-horizon risk-normalized return ($Y_2$) via default `sklearn.multioutput.RegressorChain` while the normalizing denominator $s_i$ sits in $X$.
+
+**Why it failed:** Default `cv=None` feeds ground-truth early survival during `.fit()`. Conditional on already surviving early noise, smaller $s_i$ yields higher $1/s_i$ leverage—teaching downstream stages a negative weight on $s_i$ that ranks fragile narrow thresholds #1 at inference time and flips OOS Rank-IC negative.
+
+**Governance rule:** Train chained stages strictly on out-of-fold predictions (`cv=5` on i.i.d. data, or forward-only purged expanding splits on ordered time series) and benchmark against Stage-1 survival alone. *(Derivation & benchmark: [Note #05](research/05-teacher-forcing-denominator-trap/index.qmd).)*
+:::
+
+::: {.graveyard-entry #graveyard-06}
+[NEGATIVE RESULT]{.lab-badge} [PORTFOLIO RISK]{.lab-badge}
+
+### 06. Reactive Equity-Curve Drawdown Throttling & High-Turnover Rebalancing
+**Hypothesis:** Cut position sizes by `50%` after a portfolio equity-curve drawdown threshold, and rebalance multi-sleeve allocations monthly using rolling sample `Inv-Vol` or `HRP`.
+
+**Why it failed:** Reactive PnL throttling realizes losses at `100%` size and participates in sharp post-correction rebounds at `50%` size, lengthening recovery times. Rolling covariance rebalancers frequently penalize positive-skew sleeves right after upside breakouts raise trailing variance, adding heavy turnover drag compared with simple drift-band rebalancing.
+
+**Governance rule:** Prefer exogenous regime conditioning and low-turnover drift bands over lagged-PnL drawdown throttles. *(Discussion: [Note #08](research/08-portfolio-mechanics-slot-displacement/index.qmd).)*
+:::
+
+::: {.graveyard-entry #graveyard-07}
+[NEGATIVE RESULT]{.lab-badge} [EXECUTION MICROSTRUCTURE]{.lab-badge}
+
+### 07. Sub-1% Intraday Stops Under Realistic Execution Friction
+**Hypothesis:** Automate high-frequency intraday breakout patterns with tight `< 1%` stop distances to maximize nominal $R$-multiples.
+
+**Why it failed:** Round-trip execution friction in $R$-units scales inversely with stop width ($\text{Tax}_R = 2c / d_{\text{stop}}$). At `10 bps` per side (`20 bps` round-trip), a `0.85%` stop incurs an immediate **`0.235R` deterministic friction tax** per trade, overwhelming modest gross intraday edges several times over.
+
+**Governance rule:** Compute $2c / d_{\text{stop}}$ before building execution pipelines and require positive net expectancy under `2x` baseline slippage. *(Table & math: [Note #04](research/04-four-silent-ways-backtests-lie/index.qmd).)*
+:::
+
+::: {.graveyard-entry #graveyard-08}
+[NEGATIVE RESULT]{.lab-badge} [SEQUENTIAL MONITORING]{.lab-badge}
+
+### 08. Plain Betting E-Processes & Uncalibrated `A = 1/δ` CUSUM Thresholds as Live Kill-Switches
+**Hypothesis:** Use a plain multiplicative e-process ($M_t \ge 1/\delta = 20$)—or copy the same threshold $A = 20$ into a Page-CUSUM e-detector—to halt a live model when coverage degrades.
+
+**Why it failed:** During long healthy stretches where realized error sits slightly below nominal $\alpha$, a plain e-process $M_t$ compounds toward zero (`< 10^-6`), going blind when a sudden regime break finally occurs. Conversely, Page-CUSUM resets its floor at `1.0` so its guarantee is on **Average Run Length (`E[τ] >= A`)**, not cumulative Ville probability—meaning $A = 20$ suffers a `> 40%` annual false-alarm rate over 250 daily checks!
+
+**Governance rule:** Use plain e-processes for optional-stopping promotion tests, and use **ARL-calibrated, fail-closed latched Page-CUSUM e-detectors** ($A \ge 200$ verified via null Monte Carlo) for live production kill-switches. *(Proof & interactive lab: [Note #02](research/02-anytime-valid-evalues-killswitch/index.qmd).)*
 :::

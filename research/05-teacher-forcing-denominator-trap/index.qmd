@@ -1,0 +1,268 @@
+---
+title: "The Teacher-Forcing Denominator Trap in RegressorChain & Multi-Stage ML"
+subtitle: "Why default RegressorChain(cv=None) inverts shared scale features out-of-sample—and how cv=5 vs. purged forward out-of-fold chaining fixes it."
+author: "Prakash Giri"
+date: "2026-12-30"
+categories: [Applied ML, Time Series, Methodology]
+description: "Analytical derivation, interactive exposure-bias curve, and reproducible scikit-learn benchmark comparing teacher forcing against out-of-fold and purged temporal chaining."
+---
+
+> **Note #05 · Summary.** Multi-horizon chaining—predicting early excursion $Y_1$ and feeding it forward to long-horizon outcome $Y_2$—is a clean way to decompose noisy trajectories. However, `sklearn.multioutput.RegressorChain` defaults to **`cv=None` (teacher forcing)**, training downstream stages on **exact ground-truth upstream targets**. When targets share a normalizing denominator $s_i$ (stop distance or volatility scale) that also appears in $X$, default teacher forcing induces a severe **train-test conditional distribution shift** that flips out-of-sample Rank-IC negative (`-0.133` vs. `+0.388` with `cv=5` OOF and `+0.366` with forward-only purged temporal chaining).
+
+## 1. Teacher Forcing (`cv=None`) vs. Out-of-Fold Chaining
+
+Predicting long-horizon outcomes directly from Day-0 tabular features often suffers from low signal-to-noise because early threshold breaches dominate variance. Decomposing the path in temporal order—first predicting early adverse excursion ($Y_1$), then long-horizon continuation ($Y_2$)—gives downstream learners a structured summary.
+
+In `sklearn.multioutput.RegressorChain`, behavior hinges critically on the `cv` parameter:
+
+- **Default `cv=None` (Teacher Forcing):**
+  Stage 1 fits $f_1(X) \approx Y_1$.
+  Stage 2 fits $f_2(X, \mathbf{Y_1}) \approx Y_2$ using **exact realized** $Y_1$.
+- **At Inference Time (`.predict(X_test)`):**
+  True $Y_1$ is unknown, so Stage 2 evaluates $f_2(X_{\text{test}}, \mathbf{\hat{Y}_1})$—substituting smooth point expectations $\hat{Y}_1 = f_1(X_{\text{test}})$ where it saw exact realizations during training!
+
+::: {.column-margin}
+In autoregressive sequence models, training on ground-truth history while testing on self-generated predictions is known as **exposure bias** (Ranzato et al., 2016). Passing `cv=5` to `RegressorChain` fixes this on i.i.d. data, while ordered time series require a forward-only purged temporal splitter so upstream OOF predictions never train on future folds.
+:::
+
+---
+
+## 2. Exact Anatomy of the Shared-Denominator Trap
+
+Suppose each observation $i$ has a known scale or threshold-distance feature $s_i > 0$ (e.g., percentage threshold width $s_i \in [1.2\%, 9.5\%]$) included in $X_i$, and targets are expressed in threshold-normalized units ($R$-multiples):
+
+1. **Early survival / adverse excursion ($Y_{1,i}$):**
+   Let raw Week-1 adverse dip be $D_i > 0$. If $D_i \ge s_i$, the threshold is breached and the process locks in $Y_{1,i} = -1.0$ (and final outcome $Y_{2,i} = -1.0$). Otherwise, $Y_{1,i} = -D_i / s_i > -1.0$.
+2. **Long-horizon outcome ($Y_{2,i}$):**
+   Unconditionally at Day 0, **tiny $s_i$ is fragile**: narrow thresholds suffer a high early breach probability $\mathbb{P}(D_i \ge s_i)$, dragging unconditional expectation $\mathbb{E}[Y_{2,i} \mid s_i]$ negative for very small $s_i$.
+   *However*, **conditional on surviving Week 1** ($Y_{1,i} > -1.0$), positive long-term drift $\Delta P_i > 0$ gets divided by $s_i$:
+
+$$
+\mathbb{E}\!\left[Y_{2,i} \;\middle|\; Y_{1,i} > -1.0,\; s_i\right] \;=\; \frac{\mathbb{E}[\Delta P_i \mid D_i < s_i]}{s_i} \;\propto\; \frac{1}{s_i}
+$$
+
+Trace what default `RegressorChain(..., cv=None)` teaches Stage 2:
+
+- **At train time:** Stage 2 sees exact $Y_{1,i}$. Whenever $Y_{1,i} > -1.0$, survival is *known with certainty*, so Stage 2 learns a strong **negative slope on $s_i$** (*"given survival, pick the tiniest denominator $s_i$ for maximum $1/s_i$ leverage!"*).
+- **At test time:** Stage 1 outputs the conditional expectation $\hat{Y}_{1,i} = \mathbb{E}[Y_{1,i} \mid X_i] \in (-0.88, -0.25)$, which **strictly exceeds $-1.0$ everywhere**! Stage 2 treats $\hat{Y}_{1,i} > -1.0$ as *"survived!"* across every test sample and applies its learned $1/s_i$ preference—**ranking the narrowest, highest-failure-rate denominators #1**!
+
+---
+
+## 3. Interactive Visual: Conditional Survival vs. Unconditional Reality {#lab-chain}
+
+Vary **Early Noise Shock Scale ($\sigma_{\text{dip}}$)** below to see why conditioning on ground-truth survival ($Y_1 > -1$, red curve learned under teacher forcing) points in the **opposite direction** of true Day-0 unconditional expectancy (teal curve learned under out-of-fold predictions):
+
+::: {.ojs-panel}
+::: {.ojs-panel-title}
+Interactive Lab · Teacher-Forced Conditional Curve vs. True Unconditional Expectancy
+:::
+
+```{ojs}
+//| echo: false
+viewof dipScale = Inputs.range([0.015, 0.055], {
+  value: 0.034,
+  step: 0.002,
+  label: "Early noise shock scale (σ_dip)"
+})
+
+viewof driftMean = Inputs.range([0.020, 0.070], {
+  value: 0.042,
+  step: 0.005,
+  label: "Long-horizon expected raw drift (ΔP)"
+})
+```
+
+```{ojs}
+//| echo: false
+denomCurves = {
+  function erf(x) {
+    const sign = x >= 0 ? 1 : -1;
+    const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741;
+    const a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
+    const ax = Math.abs(x);
+    const t = 1.0 / (1.0 + p * ax);
+    const y = 1.0 - (((((a5*t + a4)*t) + a3)*t + a2)*t + a1)*t * Math.exp(-ax * ax);
+    return sign * y;
+  }
+  const rows = [];
+  let bestUncondS = 0.014, bestUncondVal = -999;
+  let bestTeacherS = 0.014, bestTeacherVal = -999;
+
+  for (let s = 0.014; s <= 0.095; s += 0.002) {
+    const pSurvive = erf(s / (Math.SQRT2 * dipScale));
+    // Identical payoff cap applied consistently across conditional and unconditional expectations
+    const condGivenSurvival = Math.min(4.5, driftMean / s);
+    const uncondEV = pSurvive * condGivenSurvival - (1.0 - pSurvive) * 1.0;
+
+    if (uncondEV > bestUncondVal) { bestUncondVal = uncondEV; bestUncondS = s; }
+    if (condGivenSurvival > bestTeacherVal) { bestTeacherVal = condGivenSurvival; bestTeacherS = s; }
+
+    rows.push({ s, curve: "True Day-0 Unconditional E[R] (OOF Target)", val: uncondEV });
+    rows.push({ s, curve: "Teacher-Forced E[R | Survived Early Dip]", val: condGivenSurvival });
+  }
+  return { rows, bestUncondS, bestUncondVal, bestTeacherS };
+}
+```
+
+```{ojs}
+//| echo: false
+html`
+<div class="kpi-strip">
+  <div class="kpi-box">
+    <div class="kpi-label">Teacher-Forced Favorite s</div>
+    <div class="kpi-value" style="color: var(--lab-bad);">${(denomCurves.bestTeacherS * 100).toFixed(1)}% (Fragile!)</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">True Optimal Threshold (s*)</div>
+    <div class="kpi-value" style="color: var(--lab-good);">${(denomCurves.bestUncondS * 100).toFixed(1)}%</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">True Max Unconditional E[R]</div>
+    <div class="kpi-value" style="color: var(--lab-good);">${denomCurves.bestUncondVal >= 0 ? "+" : ""}${denomCurves.bestUncondVal.toFixed(2)}R</div>
+  </div>
+</div>
+`
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 250,
+  marginLeft: 50,
+  marginRight: 18,
+  marginTop: 18,
+  style: { background: "transparent", fontSize: "12px" },
+  x: { label: "Normalizing denominator / threshold width s_i", tickFormat: d => `${(d * 100).toFixed(1)}%` },
+  y: { label: "Expected R-multiple", domain: [-1.1, 3.6], grid: true },
+  color: {
+    legend: true,
+    domain: ["True Day-0 Unconditional E[R] (OOF Target)", "Teacher-Forced E[R | Survived Early Dip]"],
+    range: ["#2AA198", "#D9534F"]
+  },
+  marks: [
+    Plot.ruleY([0], { stroke: "currentColor", strokeOpacity: 0.35 }),
+    Plot.lineY(denomCurves.rows, { x: "s", y: "val", stroke: "curve", strokeWidth: 2.2 })
+  ]
+})
+```
+:::
+
+---
+
+## 4. The Fix: `cv=5` (i.i.d.) and `PurgedExpandingRegressorChain` (Time Series)
+
+For i.i.d. tabular rows, simply setting **`RegressorChain(..., cv=5)`** instructs scikit-learn to generate out-of-fold predictions internally rather than teacher-forcing ground truth.
+
+For **ordered time series**, however, standard `KFold` inside `cv=5` trains early-fold upstream models on *future* folds—and `TimeSeriesSplit` is not a partition across all rows (its initial warm-up block has no out-of-fold predictions, which `cross_val_predict` rejects). A 35-line `PurgedExpandingRegressorChain` solves both issues cleanly by training downstream stages strictly on post-warmup expanding-window out-of-fold predictions with an explicit `gap`:
+
+```python
+from __future__ import annotations
+
+from typing import Callable
+import numpy as np
+from scipy.stats import spearmanr
+from sklearn.base import RegressorMixin
+from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.model_selection import TimeSeriesSplit
+from sklearn.multioutput import RegressorChain
+
+
+class PurgedExpandingRegressorChain:
+    """Forward-only purged temporal regressor chain (zero future-fold leakage)."""
+
+    def __init__(
+        self,
+        estimator_factory: Callable[[], RegressorMixin],
+        n_splits: int = 5,
+        gap: int = 10,
+    ) -> None:
+        self.estimator_factory = estimator_factory
+        self.n_splits = n_splits
+        self.gap = gap
+        self.models_: list[RegressorMixin] = []
+
+    def fit(self, X: np.ndarray, Y: np.ndarray) -> "PurgedExpandingRegressorChain":
+        n_samples, n_targets = Y.shape
+        self.models_ = []
+        oof_prev = np.empty((n_samples, 0), dtype=float)
+        valid_mask = np.ones(n_samples, dtype=bool)
+        tss = TimeSeriesSplit(n_splits=self.n_splits, gap=self.gap)
+
+        for j in range(n_targets):
+            idx_pool = np.where(valid_mask)[0]
+            X_sub = np.hstack([X[idx_pool], oof_prev[idx_pool]])
+            y_sub = Y[idx_pool, j]
+
+            # Fit full stage model on all valid causal rows for downstream test inference
+            stage_model = self.estimator_factory()
+            stage_model.fit(X_sub, y_sub)
+            self.models_.append(stage_model)
+
+            if j < n_targets - 1:
+                oof_j = np.full(n_samples, np.nan, dtype=float)
+                for tr_rel, va_rel in tss.split(X_sub):
+                    m = self.estimator_factory()
+                    m.fit(X_sub[tr_rel], y_sub[tr_rel])
+                    oof_j[idx_pool[va_rel]] = m.predict(X_sub[va_rel])
+                valid_mask &= ~np.isnan(oof_j)
+                oof_prev = np.column_stack([oof_prev, oof_j])
+
+        return self
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        preds = np.empty((len(X), 0), dtype=float)
+        for model in self.models_:
+            step_pred = model.predict(np.hstack([X, preds]))
+            preds = np.column_stack([preds, step_pred])
+        return preds
+
+
+# --- Reproducible Synthetic Benchmark ---
+rng = np.random.default_rng(42)
+N = 3000
+scale_s = rng.uniform(0.012, 0.095, size=N)
+signal = rng.normal(0, 1, size=N)
+X = np.column_stack([signal, scale_s, rng.normal(0, 1, size=(N, 3))])
+
+early_dip = np.abs(rng.normal(0.032 - 0.005 * signal, 0.022, size=N))
+breached = early_dip >= scale_s
+y_early_r = np.where(breached, -1.0, -early_dip / scale_s)
+
+drift_long = 0.035 + 0.022 * signal + rng.normal(0, 0.065, size=N)
+y_long_r = np.where(breached, -1.0, np.maximum(drift_long / scale_s, -1.0))
+
+Y = np.column_stack([y_early_r, y_long_r])
+X_tr, Y_tr, X_te, Y_te = X[:1800], Y[:1800], X[1800:], Y[1800:]
+
+make_gbr = lambda: HistGradientBoostingRegressor(max_depth=4, min_samples_leaf=20, random_state=0)
+
+tf_pred = RegressorChain(make_gbr(), order=[0, 1], cv=None).fit(X_tr, Y_tr).predict(X_te)[:, 1]
+cv5_pred = RegressorChain(make_gbr(), order=[0, 1], cv=5).fit(X_tr, Y_tr).predict(X_te)[:, 1]
+purged_pred = PurgedExpandingRegressorChain(make_gbr, n_splits=5, gap=10).fit(X_tr, Y_tr).predict(X_te)[:, 1]
+s1_pred = make_gbr().fit(X_tr, Y_tr[:, 0]).predict(X_te)
+
+print(f"Default cv=None (Teacher-Forced) OOS Rank-IC: {spearmanr(tf_pred, Y_te[:, 1]).statistic:+.3f} (corr w/ s_i: {spearmanr(tf_pred, X_te[:, 1]).statistic:+.3f})")
+print(f"Built-in cv=5 (i.i.d. OOF)       OOS Rank-IC: {spearmanr(cv5_pred, Y_te[:, 1]).statistic:+.3f}")
+print(f"PurgedExpanding (Temporal OOF)   OOS Rank-IC: {spearmanr(purged_pred, Y_te[:, 1]).statistic:+.3f}")
+print(f"Stage-1 Early-Excursion Survival OOS Rank-IC: {spearmanr(s1_pred, Y_te[:, 1]).statistic:+.3f}")
+```
+
+Verified script output:
+
+- **`RegressorChain(..., cv=None)` (default teacher forcing):** OOS Rank-IC = **`-0.133`** (`corr(pred, s_i) = -0.709` — completely inverted!).
+- **`RegressorChain(..., cv=5)` (i.i.d. out-of-fold):** OOS Rank-IC = **`+0.388`**.
+- **`PurgedExpandingRegressorChain` (strictly causal forward OOF):** OOS Rank-IC = **`+0.366`** (`+0.499` swing over default teacher forcing, with zero future-fold leakage).
+- **Stage-1 Early-Excursion Survival Alone:** OOS Rank-IC = **`+0.417`** — demonstrating that predicting early survival probability directly without deep chaining often dominates noisy finite samples.
+
+---
+
+## Practical Takeaways
+
+1. **Never leave `RegressorChain` at its `cv=None` default when $X$ contains the target's normalizing scale $s_i$.** Pass `cv=5` on i.i.d. tables, use forward-only purged expanding OOF chaining on ordered time series, or predict unnormalized outcomes before dividing by $s_i$.
+2. **Always benchmark multi-stage chains against Stage-1 survival alone.** Early-threshold survival frequently captures the bulk of durable rank ordering with zero exposure bias.
+
+## References
+
+- Read, J., Pfahringer, B., Holmes, G., & Frank, E. (2011). *Classifier Chains for Multi-label Classification*. Machine Learning.
+- Ranzato, M., Chopra, S., Auli, M., & Zaremba, W. (2016). *Sequence Level Training with Recurrent Neural Networks* (Exposure Bias). ICLR.
+- Wolpert, D. H. (1992). *Stacked Generalization*. Neural Networks.

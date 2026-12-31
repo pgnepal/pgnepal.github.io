@@ -1,0 +1,457 @@
+---
+title: "quant-eval-gates: Deterministic Evaluation & Forensics Toolkit"
+subtitle: "Dependency-light Python primitives (NumPy + SciPy) for Global-K Deflated Sharpe, Ex-Top-K outlier audits, vendor inclusion forensics, and biased block-bootstrap drawdowns."
+author: "Prakash Giri"
+date: "2026-12-31"
+categories: [Open Source, Python, Risk Engineering]
+---
+
+`quant-eval-gates` is a clean, MIT-licensed Python package distilling the **non-proprietary statistical evaluation and data-forensics gates** covered in [Note #04](../research/04-four-silent-ways-backtests-lie/index.qmd) and [Note #06](../research/06-five-layer-stress-testing-framework/index.qmd). It contains zero trading strategies or signal logic—strictly general statistical verification utilities.
+
+## Included Verification Gates
+
+| Function | Purpose | Key Reference |
+|---|---|---|
+| `deflated_sharpe_ratio(...)` | Adjusts observed Sharpe for skewness, kurtosis, and cumulative trial count `K`. | Bailey & López de Prado (2014) |
+| `ex_top_k_audit(...)` | Strips up to $k$ positive closed trades to detect lottery-ticket concentration. | [Note #06](../research/06-five-layer-stress-testing-framework/index.qmd) |
+| `inclusion_bias_audit(...)` | Decomposes vendor feature coverage (`covered` vs. `missing` spread + within-covered IC). | [Note #04](../research/04-four-silent-ways-backtests-lie/index.qmd) |
+| `exact_moo_returns(...)` | Self-financing two-leg (`overnight` + `intraday`) Next-Open return series with drifted-weight turnover cost. | [Note #04](../research/04-four-silent-ways-backtests-lie/index.qmd) |
+| `block_bootstrap_drawdown(...)` | Moving-block bootstrapped `P50` / `P95` / `P99` MaxDD (from initial `1.0` peak) with compounded adverse block tilt. | Künsch (1989) |
+| `walk_forward_correlation(...)` | Parameter-surface rank stability $\rho(\text{IS}, \text{OOS})$ across walk-forward splits. | [Note #06](../research/06-five-layer-stress-testing-framework/index.qmd) |
+| `forward_paper_drift_gate(...)` | Predictive bootstrap drift gate comparing live out-of-sample paper trades against historical $R$. | [Note #06](../research/06-five-layer-stress-testing-framework/index.qmd) |
+
+---
+
+## Self-Contained Executable Quickstart
+
+All return inputs use **decimal fractions** (e.g., `0.12` for `+12%`, `-0.04` for `-4%`):
+
+```python
+import numpy as np
+from quant_eval_gates import (
+    block_bootstrap_drawdown,
+    deflated_sharpe_ratio,
+    ex_top_k_audit,
+    forward_paper_drift_gate,
+    inclusion_bias_audit,
+)
+
+rng = np.random.default_rng(42)
+
+# 1. Global-Trial Deflated Sharpe across K = 180 cumulative experiments
+dsr = deflated_sharpe_ratio(
+    sr_annual=1.35,
+    n_daily_obs=1260,
+    k_trials=180,
+    skew=-0.35,
+    kurt=4.8,
+)
+print(f"DSR={dsr['dsr']:.3f} (Null expected max SR={dsr['expected_max_sr_annual']:.2f}) -> passed={dsr['passed']}")
+
+# 2. Forensic vendor inclusion-bias check BEFORE running any backtest
+ret_20d = rng.normal(0.01, 0.08, size=1500)
+covered_mask = rng.uniform(size=1500) < np.where(ret_20d > 0, 0.88, 0.42)
+vendor_col = np.where(covered_mask, rng.normal(size=1500), np.nan)
+
+audit = inclusion_bias_audit(feature=vendor_col, forward_returns=ret_20d)
+print(f"Suspect inclusion bias: {audit['suspect_inclusion_bias']} (within-covered IC={audit['within_covered_rank_ic']:+.4f})")
+
+# 3. Ex-Top-5 closed-trade outlier check (decimal fractions) & 20,000-path biased MaxDD bootstrap
+trade_returns = rng.normal(0.03, 0.14, size=120)
+daily_returns = rng.normal(0.0005, 0.011, size=1260)
+
+conc = ex_top_k_audit(trade_returns, years=5.0, benchmark_cagr=0.08, k=5, position_fraction=0.10)
+dd_tail = block_bootstrap_drawdown(daily_returns, n_paths=20_000, down_block_tilt=0.08)
+print(f"Ex-Top-5 CAGR={conc['ex_top_k_cagr']:.2%} | Tilted P95 MaxDD={dd_tail['p95_max_dd']:.2%}")
+
+# 4. Forward live-paper drift gate (>= 30 trades & >= 60 sessions vs. lower 90% predictive bound)
+bt_trades_r = rng.normal(0.35, 1.15, size=300)
+live_paper_r = rng.normal(0.32, 1.10, size=36)
+drift_gate = forward_paper_drift_gate(bt_trades_r, live_paper_r, n_sessions=65)
+print(f"Forward drift gate passed: {drift_gate['passed']} (mean={drift_gate['paper_mean_r']:+.3f}R, floor={drift_gate['pred_low']:+.3f}R)")
+```
+
+---
+
+## Complete Single-File Implementation (`gates.py`)
+
+Below is the complete 7-function implementation (`numpy` + `scipy`), including strict `1D`/finite/moment validation, self-financing `MOO` weight-drift accounting, and memory-chunked block bootstrapping:
+
+```python
+from __future__ import annotations
+
+from typing import Literal
+import numpy as np
+from scipy.stats import norm, spearmanr, ttest_ind
+
+
+def _as_1d_finite(arr: np.ndarray, name: str) -> np.ndarray:
+    a = np.asarray(arr, dtype=float)
+    if a.ndim != 1:
+        raise ValueError(f"{name} must be a 1D array (got ndim={a.ndim}).")
+    if not np.all(np.isfinite(a)):
+        raise ValueError(f"{name} contains NaN or infinite values.")
+    return a
+
+
+def deflated_sharpe_ratio(
+    sr_annual: float,
+    n_daily_obs: int,
+    k_trials: int = 1,
+    skew: float = 0.0,
+    kurt: float = 3.0,
+    cross_trial_sr_var_annual: float | None = None,
+    periods_per_year: float = 252.0,
+    threshold: float = 0.95,
+) -> dict[str, float | bool]:
+    """Compute Bailey & Lopez de Prado (2014) Global-Trial Deflated Sharpe Ratio."""
+    scalars = [sr_annual, skew, kurt, periods_per_year, threshold]
+    if not all(np.isfinite(float(x)) for x in scalars):
+        raise ValueError("Scalar parameters must be finite numbers.")
+    if not isinstance(n_daily_obs, (int, np.integer)) or n_daily_obs < 3:
+        raise ValueError("n_daily_obs must be an integer >= 3.")
+    if not isinstance(k_trials, (int, np.integer)) or k_trials < 1:
+        raise ValueError("k_trials must be an integer >= 1.")
+    if periods_per_year <= 0:
+        raise ValueError("periods_per_year must be > 0.")
+    if not (0.0 < threshold < 1.0):
+        raise ValueError("threshold must lie strictly in (0, 1).")
+    if kurt < skew * skew + 1.0 - 1e-9:
+        raise ValueError(f"Invalid moments: kurt ({kurt}) must satisfy kurt >= skew^2 + 1.")
+
+    if cross_trial_sr_var_annual is None:
+        var_d = 1.0 / (n_daily_obs - 1)
+    else:
+        if not np.isfinite(float(cross_trial_sr_var_annual)) or cross_trial_sr_var_annual < 0:
+            raise ValueError("cross_trial_sr_var_annual must be finite and >= 0.")
+        var_d = float(cross_trial_sr_var_annual) / periods_per_year
+
+    sr_d = float(sr_annual) / np.sqrt(periods_per_year)
+    emc = 0.5772156649015329
+    if k_trials == 1:
+        sr0_d = 0.0
+    else:
+        z1 = norm.ppf(1.0 - 1.0 / k_trials)
+        z2 = norm.ppf(1.0 - 1.0 / (k_trials * np.e))
+        sr0_d = np.sqrt(var_d) * ((1.0 - emc) * z1 + emc * z2)
+
+    var_term = 1.0 - skew * sr_d + ((kurt - 1.0) / 4.0) * (sr_d ** 2)
+    if var_term <= 0.0 or not np.isfinite(var_term):
+        raise ValueError("Non-positive asymptotic Sharpe variance term; check moments.")
+
+    denom = np.sqrt(var_term / (n_daily_obs - 1))
+    prob = float(norm.cdf((sr_d - sr0_d) / denom))
+    return {
+        "dsr": prob,
+        "expected_max_sr_annual": float(sr0_d * np.sqrt(periods_per_year)),
+        "passed": bool(prob >= threshold),
+    }
+
+
+def ex_top_k_audit(
+    trade_net_returns: np.ndarray,
+    years: float,
+    benchmark_cagr: float = 0.0,
+    k: int = 5,
+    position_fraction: float = 0.10,
+) -> dict[str, float | int | bool]:
+    """Recompute sequential-compounded annualized return after stripping up to k positive winners."""
+    r = _as_1d_finite(trade_net_returns, "trade_net_returns")
+    if not np.isfinite(years) or years <= 0:
+        raise ValueError("years must be finite and > 0.")
+    if not np.isfinite(benchmark_cagr):
+        raise ValueError("benchmark_cagr must be finite.")
+    if not isinstance(k, (int, np.integer)) or k < 0 or len(r) <= k:
+        raise ValueError("Require integer 0 <= k < len(trade_net_returns).")
+    if not np.isfinite(position_fraction) or not (0.0 < position_fraction <= 1.0):
+        raise ValueError("position_fraction must lie in (0, 1].")
+
+    scaled = position_fraction * r
+    if np.any(scaled <= -1.0):
+        raise ValueError("A single trade loss reached or exceeded 100% of portfolio equity.")
+
+    log_impacts = np.log1p(scaled)
+    full_cagr = float(np.expm1(np.sum(log_impacts) / years))
+
+    pos_idx = np.where(r > 0.0)[0]
+    n_remove = min(int(k), len(pos_idx))
+    if n_remove > 0:
+        top_pos_idx = pos_idx[np.argsort(r[pos_idx])[-n_remove:]]
+        keep_mask = np.ones(len(r), dtype=bool)
+        keep_mask[top_pos_idx] = False
+        kept_logs = log_impacts[keep_mask]
+    else:
+        kept_logs = log_impacts
+
+    ex_cagr = float(np.expm1(np.sum(kept_logs) / years))
+    pos_gains = r[pos_idx]
+    top_share = (
+        float(np.sort(pos_gains)[-n_remove:].sum() / pos_gains.sum())
+        if n_remove > 0 and pos_gains.sum() > 0.0
+        else 0.0
+    )
+    return {
+        "full_cagr": full_cagr,
+        "ex_top_k_cagr": ex_cagr,
+        "removed_winners": int(n_remove),
+        "top_k_positive_gain_share": top_share,
+        "passed": bool(ex_cagr > benchmark_cagr),
+    }
+
+
+def inclusion_bias_audit(
+    feature: np.ndarray,
+    forward_returns: np.ndarray,
+    min_coverage: float = 0.95,
+    min_group_obs: int = 10,
+    group_ids: np.ndarray | None = None,
+) -> dict[str, float | bool]:
+    """Detect retrospective vendor inclusion bias via missingness vs. within-covered IC."""
+    f = np.asarray(feature, dtype=float)
+    y = np.asarray(forward_returns, dtype=float)
+    if f.ndim != 1 or y.ndim != 1 or f.shape != y.shape:
+        raise ValueError("feature and forward_returns must be 1D arrays of identical length.")
+    if np.any(np.isinf(f)) or np.any(np.isinf(y)):
+        raise ValueError("Infinite values are not allowed in feature or forward_returns.")
+    if not (0.0 < min_coverage <= 1.0):
+        raise ValueError("min_coverage must lie in (0, 1].")
+
+    y_eval = y.copy()
+    valid_y = ~np.isnan(y_eval)
+    if group_ids is not None:
+        g = np.asarray(group_ids)
+        if g.shape != y.shape:
+            raise ValueError("group_ids must match forward_returns shape.")
+        for gid in np.unique(g[valid_y]):
+            mask = (g == gid) & valid_y
+            y_eval[mask] -= np.mean(y_eval[mask])
+
+    covered = ~np.isnan(f) & valid_y
+    missing = np.isnan(f) & valid_y
+    n_cov, n_mis = int(covered.sum()), int(missing.sum())
+
+    cov_rate = float(n_cov / max(1, int(valid_y.sum())))
+    mean_cov = float(y_eval[covered].mean()) if n_cov > 0 else float("nan")
+    mean_mis = float(y_eval[missing].mean()) if n_mis > 0 else float("nan")
+    spread = float(mean_cov - mean_mis) if (n_cov > 0 and n_mis > 0) else float("nan")
+
+    insufficient = bool(n_cov < min_group_obs or (n_mis > 0 and n_mis < min_group_obs))
+    p_diff = float("nan")
+    if n_cov >= min_group_obs and n_mis >= min_group_obs:
+        if np.std(y_eval[covered]) == 0.0 and np.std(y_eval[missing]) == 0.0:
+            p_diff = 1.0 if mean_cov == mean_mis else 0.0
+        else:
+            p_diff = float(ttest_ind(y_eval[covered], y_eval[missing], equal_var=False).pvalue)
+
+    ic, ic_p = (float("nan"), float("nan"))
+    if n_cov >= min_group_obs:
+        if np.std(f[covered]) > 0.0 and np.std(y_eval[covered]) > 0.0:
+            res = spearmanr(f[covered], y_eval[covered])
+            ic, ic_p = float(res.statistic), float(res.pvalue)
+        else:
+            ic, ic_p = (0.0, 1.0)
+
+    suspect = bool(
+        (not insufficient)
+        and (cov_rate < min_coverage)
+        and np.isfinite(p_diff)
+        and (p_diff < 0.01)
+        and np.isfinite(ic)
+        and (abs(ic) < 0.03)
+    )
+    return {
+        "coverage_rate": cov_rate,
+        "covered_mean_return": mean_cov,
+        "missing_mean_return": mean_mis,
+        "coverage_return_spread": spread,
+        "coverage_gap_pvalue": p_diff,
+        "within_covered_rank_ic": ic,
+        "within_covered_ic_pvalue": ic_p,
+        "insufficient_data": insufficient,
+        "suspect_inclusion_bias": suspect,
+    }
+
+
+def exact_moo_returns(
+    open_px: np.ndarray,
+    close_px: np.ndarray,
+    target_w_eod: np.ndarray,
+    cost_bps: float = 10.0,
+) -> np.ndarray:
+    """Self-financing daily return series for EOD target weights executed T+1 Market-on-Open."""
+    op = _as_1d_finite(open_px, "open_px")
+    cl = _as_1d_finite(close_px, "close_px")
+    tw = _as_1d_finite(target_w_eod, "target_w_eod")
+    if not (op.shape == cl.shape == tw.shape) or len(cl) == 0:
+        raise ValueError("open_px, close_px, and target_w_eod must have equal non-zero length.")
+    if np.any(op <= 0.0) or np.any(cl <= 0.0):
+        raise ValueError("Prices must be strictly positive.")
+    if not np.isfinite(cost_bps) or cost_bps < 0.0:
+        raise ValueError("cost_bps must be finite and >= 0.")
+
+    cost = float(cost_bps) * 1e-4
+    n = len(cl)
+    r_port = np.zeros(n, dtype=float)
+    w_close = 0.0
+    for t in range(1, n):
+        r_overnight = (op[t] / cl[t - 1]) - 1.0
+        r_intraday = (cl[t] / op[t]) - 1.0
+        g_on = 1.0 + w_close * r_overnight
+        if g_on <= 0.0:
+            raise ValueError(f"Portfolio wiped out overnight at index {t}.")
+        w_pre_open = (w_close * (1.0 + r_overnight)) / g_on
+
+        w_exec = tw[t - 1]
+        fee_frac = abs(w_exec - w_pre_open) * cost
+        if fee_frac >= 1.0:
+            raise ValueError(f"Transaction cost exceeded equity at index {t}.")
+
+        g_intra = 1.0 + w_exec * r_intraday
+        if g_intra <= 0.0:
+            raise ValueError(f"Portfolio wiped out intraday at index {t}.")
+        r_port[t] = g_on * (1.0 - fee_frac) * g_intra - 1.0
+        w_close = (w_exec * (1.0 + r_intraday)) / g_intra
+    return r_port
+
+
+def block_bootstrap_drawdown(
+    daily_returns: np.ndarray,
+    n_paths: int = 10_000,
+    horizon_days: int = 252,
+    block_size: int = 10,
+    down_block_tilt: float = 0.08,
+    seed: int = 42,
+    chunk_size: int = 5_000,
+) -> dict[str, float]:
+    """Moving-block bootstrapped MaxDD percentiles (Kunsch, 1989) with adverse block tilt."""
+    r = _as_1d_finite(daily_returns, "daily_returns")
+    if np.any(r <= -1.0):
+        raise ValueError("daily_returns must be strictly > -1.0.")
+    if not isinstance(block_size, (int, np.integer)) or block_size < 1 or len(r) < block_size:
+        raise ValueError("Require integer 1 <= block_size <= len(daily_returns).")
+    if not isinstance(n_paths, (int, np.integer)) or n_paths < 1:
+        raise ValueError("n_paths must be an integer >= 1.")
+    if not isinstance(horizon_days, (int, np.integer)) or horizon_days < 1:
+        raise ValueError("horizon_days must be an integer >= 1.")
+    if not np.isfinite(down_block_tilt) or down_block_tilt < 0.0:
+        raise ValueError("down_block_tilt must be finite and >= 0.")
+
+    rng = np.random.default_rng(seed)
+    starts = np.arange(0, len(r) - block_size + 1)
+    log_r = np.log1p(r)
+    csum = np.concatenate([[0.0], np.cumsum(log_r)])
+    block_log_sums = csum[starts + block_size] - csum[starts]
+    weights = np.where(block_log_sums < 0.0, 1.0 + down_block_tilt, 1.0)
+    probs = weights / weights.sum()
+
+    n_blocks = int(np.ceil(horizon_days / block_size))
+    offsets = np.arange(block_size)[None, None, :]
+    max_dds = np.empty(n_paths, dtype=float)
+
+    done = 0
+    step = max(1, int(chunk_size))
+    while done < n_paths:
+        m = min(step, n_paths - done)
+        chosen = rng.choice(starts, size=(m, n_blocks), p=probs)
+        idx = (chosen[:, :, None] + offsets).reshape(m, -1)[:, :horizon_days]
+        eq = np.exp(np.cumsum(log_r[idx], axis=1))
+        peaks = np.maximum(1.0, np.maximum.accumulate(eq, axis=1))
+        max_dds[done : done + m] = np.max(1.0 - eq / peaks, axis=1)
+        done += m
+
+    return {
+        "median_max_dd": float(np.quantile(max_dds, 0.50)),
+        "p95_max_dd": float(np.quantile(max_dds, 0.95)),
+        "p99_max_dd": float(np.quantile(max_dds, 0.99)),
+    }
+
+
+def walk_forward_correlation(
+    in_sample_scores: np.ndarray,
+    out_of_sample_scores: np.ndarray,
+    min_rho: float = 0.50,
+) -> dict[str, float | bool]:
+    """Evaluate parameter-surface Spearman rank stability from IS to OOS."""
+    a = _as_1d_finite(in_sample_scores, "in_sample_scores")
+    b = _as_1d_finite(out_of_sample_scores, "out_of_sample_scores")
+    if a.shape != b.shape or len(a) < 4:
+        raise ValueError("Require matching 1D arrays of length >= 4.")
+    if not np.isfinite(min_rho) or not (-1.0 <= min_rho <= 1.0):
+        raise ValueError("min_rho must lie in [-1, 1].")
+
+    if np.std(a) == 0.0 or np.std(b) == 0.0:
+        return {
+            "spearman_rho": 0.0,
+            "pvalue": 1.0,
+            "degenerate_constant": True,
+            "passed": False,
+        }
+
+    res = spearmanr(a, b)
+    rho, pval = float(res.statistic), float(res.pvalue)
+    return {
+        "spearman_rho": rho,
+        "pvalue": pval,
+        "degenerate_constant": False,
+        "passed": bool(rho >= min_rho and pval < 0.05),
+    }
+
+
+def forward_paper_drift_gate(
+    backtest_r: np.ndarray,
+    paper_r: np.ndarray,
+    min_trades: int = 30,
+    n_sessions: int | None = None,
+    min_sessions: int = 60,
+    ci_level: float = 0.90,
+    alternative: Literal["one-sided", "two-sided"] = "one-sided",
+    n_boot: int = 10_000,
+    seed: int = 42,
+) -> dict[str, float | int | bool]:
+    """Predictive bootstrap drift gate comparing forward paper trades against historical R."""
+    bt = _as_1d_finite(backtest_r, "backtest_r")
+    pp = _as_1d_finite(paper_r, "paper_r")
+    if len(bt) < 10:
+        raise ValueError("Require >= 10 historical backtest trades.")
+    if not isinstance(min_trades, (int, np.integer)) or min_trades < 1:
+        raise ValueError("min_trades must be an integer >= 1.")
+    if not np.isfinite(ci_level) or not (0.0 < ci_level < 1.0):
+        raise ValueError("ci_level must lie strictly in (0, 1).")
+    if alternative not in ("one-sided", "two-sided"):
+        raise ValueError("alternative must be 'one-sided' or 'two-sided'.")
+    if not isinstance(n_boot, (int, np.integer)) or n_boot < 100:
+        raise ValueError("n_boot must be an integer >= 100.")
+    if n_sessions is not None and (not isinstance(n_sessions, (int, np.integer)) or n_sessions < 0):
+        raise ValueError("n_sessions must be a non-negative integer when supplied.")
+
+    n_pp = len(pp)
+    sessions_ok = True if n_sessions is None else (n_sessions >= min_sessions)
+    if n_pp == 0:
+        return {
+            "n_paper_trades": 0,
+            "paper_mean_r": float("nan"),
+            "pred_low": float("nan"),
+            "pred_high": float("nan"),
+            "passed": False,
+        }
+
+    rng = np.random.default_rng(seed)
+    draws = rng.choice(bt, size=(n_boot, n_pp), replace=True).mean(axis=1)
+    alpha = 1.0 - ci_level
+    if alternative == "one-sided":
+        lo = float(np.quantile(draws, alpha))
+        hi = float("inf")
+    else:
+        lo = float(np.quantile(draws, alpha / 2.0))
+        hi = float(np.quantile(draws, 1.0 - alpha / 2.0))
+
+    p_mean = float(pp.mean())
+    passed = bool((n_pp >= min_trades) and sessions_ok and (lo <= p_mean <= hi))
+    return {
+        "n_paper_trades": int(n_pp),
+        "paper_mean_r": p_mean,
+        "pred_low": lo,
+        "pred_high": hi,
+        "passed": passed,
+    }
+```

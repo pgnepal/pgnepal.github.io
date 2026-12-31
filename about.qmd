@@ -22,8 +22,7 @@ My work sits at the intersection of statistical machine learning and real-world 
 ### Contact
 
 - **GitHub:** [github.com/pgnepal](https://github.com/pgnepal)
-- **LinkedIn:** [linkedin.com](https://www.linkedin.com/) *(update with your profile URL)*
-- **Email:** *(add your preferred contact email)*
+- **RSS Feed:** [pgnepal.github.io/research.xml](research.xml)
 
 ---
 

@@ -1,0 +1,305 @@
+---
+title: "Why Risk-Averse ML (q05) Destroys Positive-Skew Expected Value"
+subtitle: "How lower-tail quantile vetoes rescue negatively skewed processes while amputating right-tail convexity—and where tabular foundation models beat GBDTs."
+author: "Prakash Giri"
+date: "2026-12-29"
+categories: [Applied ML, Quantitative Research, Uncertainty]
+description: "Stylized mathematical model, interactive skewness-mixture simulator, and sample-size boundaries for TabPFN/TabICL vs. GBDTs in tail-risk filtering."
+---
+
+> **Note #03 · Summary.** After building calibrated quantile models ([Note #01](../01-split-conformal-non-stationarity/index.qmd)) and sequential drift kill-switches ([Note #02](../02-anytime-valid-evalues-killswitch/index.qmd)), the natural instinct is to filter out candidates with poor 5th-percentile predictions ($\hat{q}_{0.05}$). Whether that filter *helps* or *destroys* performance depends on **payoff skewness**: lower-tail vetoes improve **negatively skewed** processes, yet systematically amputate the best right-tail outcomes in **positively skewed** processes whose downside is already truncated by a mechanical stop. *(All figures below are generated from stylized synthetic simulations for methodological illustration.)*
+
+## 1. Two Opposite Payoff Geometries
+
+In decision systems under uncertainty—from systematic allocation to venture underwriting and supply-chain capacity—opportunities tend to cluster into two opposite distributional shapes:
+
+1. **Positively Skewed Processes (Momentum, Venture, Trend Following):**
+   - Win rate is modest ($35\%\text{–}45\%$).
+   - Left-tail losses are **mechanically truncated** at a known stop or sunk-cost ceiling ($-1R$).
+   - Expectancy is driven by a small fraction of **convex right-tail outliers** ($+5R$ to $+20R$).
+2. **Negatively Skewed Processes (Mean Reversion, Credit, Short Volatility):**
+   - Win rate is high ($60\%\text{–}75\%$), producing steady small gains ($+0.3R$ to $+0.6R$).
+   - Left-tail losses are **unbounded or gappy** ($-3R$ to $-10R$) when structural breaks, overnight gaps, or defaults occur.
+
+Let $Y \in \mathbb{R}$ denote the realized risk-normalized payoff (in $R$-units) and let $\sigma(X)$ denote short-horizon volatility conditioned on covariates $X$. Applying a lower-tail veto rule $\hat{q}_{0.05}(X) \ge \tau$ shifts portfolio expected value from $\mathbb{E}[Y]$ to $\mathbb{E}[Y \mid \hat{q}_{0.05}(X) \ge \tau]$.
+
+::: {.column-margin}
+**The core asymmetry:** In a positively skewed system with a hard $-1R$ stop, wider short-horizon variance $\sigma(X)$ cannot push realized loss much past $-1R$, *yet* $\sigma(X)$ is often positively coupled with right-tail excursion potential.
+:::
+
+---
+
+## 2. Why `q05` Vetoes Amputate Right-Tail Convexity
+
+Suppose a short-horizon return $r_{\text{short}} = \mu(X) + \sigma(X)\,\varepsilon$ has zero-mean shock $\varepsilon$. Its conditional $0.05$-quantile is:
+
+$$
+q_{0.05}(X) = \mu(X) + \sigma(X)\,F_{\varepsilon}^{-1}(0.05)
+$$
+
+Because $F_{\varepsilon}^{-1}(0.05) < 0$ (e.g., $-1.645$ under standard Gaussian noise, or $-2.132$ under raw Student-$t_4$ noise) while short-horizon drift $\mu(X)$ is typically an order of magnitude smaller than $\sigma(X)$, **ranking candidates by $\hat{q}_{0.05}(X)$ is dominated by $-\sigma(X)$**.
+
+Now examine what happens to multi-period payoff $Y$ under both regimes when we reject the lowest deciles of $\hat{q}_{0.05}(X)$:
+
+- **Under Positive Skew (Truncated Left Tail):**
+  Realized payoff takes the form $Y = \max\!\big(-1,\; g(X, \sigma(X), \xi)\big)$. Whenever right-tail excursion grows super-linearly with $\sigma(X)$ while $-1R$ bounds downside, rejecting high-$\sigma(X)$ candidates **strips out the primary source of $+8R\dots+20R$ outliers** while retaining low-volatility chop.
+- **Under Negative Skew (Unbounded Left Tail):**
+  Upside is capped near a mean-reversion target $+c$, whereas jump-crash hazard and severity increase with $\sigma(X)$. Rejecting the lowest $\hat{q}_{0.05}(X)$ candidates removes severe $-4R\dots-8R$ tail losses while sacrificing minimal upside.
+
+---
+
+## 3. Interactive Simulator: Payoff Skewness vs. `q05` Filtering {#lab-skewness}
+
+Slide the **Regime Mixture Weight ($w$)** from `0.00` (pure negative-skew jump risk) to `1.00` (pure positive-skew truncated trend) and vary the **`q05` Veto Fraction** to observe both **realized sample skewness ($\hat{\gamma}_3$)** and expected-value impact:
+
+::: {.ojs-panel}
+::: {.ojs-panel-title}
+Interactive Lab · Skewness Mixture Under Lower-Tail ML Veto (Synthetic)
+:::
+
+```{ojs}
+//| echo: false
+viewof posShare = Inputs.range([0.00, 1.00], {
+  value: 0.85,
+  step: 0.05,
+  label: "Positive-skew regime share w (0 = Neg Skew, 1 = Pos Skew)"
+})
+
+viewof vetoFrac = Inputs.range([0.00, 0.50], {
+  value: 0.25,
+  step: 0.05,
+  label: "Fraction vetoed by q05 filter"
+})
+```
+
+```{ojs}
+//| echo: false
+skewSim = {
+  function mulberry32(seed) {
+    return function() {
+      let t = (seed += 0x6D2B79F5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rng = mulberry32(9021);
+  function randn() {
+    const u1 = Math.max(rng(), 1e-12);
+    const u2 = rng();
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  }
+  function randExp(scale) {
+    return -scale * Math.log(Math.max(rng(), 1e-12));
+  }
+
+  const N = 900;
+  const trades = [];
+
+  for (let i = 0; i < N; i++) {
+    const vol = 0.015 + 0.050 * rng();
+    const sig = randn();
+    const volNorm = (vol - 0.015) / 0.050;
+    const drawRegime = rng();
+
+    const pRun = 0.05 + 0.25 * Math.pow(volNorm, 1.5) * (sig > -0.35 ? 1.0 : 0.4);
+    const posR = rng() < pRun
+      ? Math.min(18.0, 2.2 + randExp(4.8 * (0.4 + volNorm)))
+      : (rng() < 0.30 ? 0.2 + 1.1 * rng() : -1.0);
+
+    const pCrash = 0.02 + 0.24 * Math.pow(volNorm, 1.6);
+    const negR = rng() < pCrash
+      ? -Math.min(12.0, 1.8 + randExp(3.0 * (0.4 + volNorm)))
+      : 0.46 + 0.26 * randn();
+
+    // True discrete mixture draw from the two payoff regimes
+    const r = drawRegime < posShare ? posR : negR;
+    const q05Pred = 0.004 * sig - 2.1 * vol + 0.008 * randn();
+    trades.push({ id: i, vol, q05Pred, r });
+  }
+
+  const sortedQ = [...trades].map(d => d.q05Pred).sort((a, b) => a - b);
+  const cutoff = vetoFrac <= 0 ? -Infinity : sortedQ[Math.min(N - 1, Math.floor(vetoFrac * N))];
+
+  let cumAll = 0, cumKept = 0;
+  const curve = [];
+  const annotated = trades.map((d, idx) => {
+    const kept = d.q05Pred >= cutoff;
+    cumAll += d.r;
+    if (kept) cumKept += d.r;
+    curve.push({ idx, series: "Unfiltered Universe", cumR: cumAll });
+    curve.push({ idx, series: "After q05 Tail Veto", cumR: cumKept });
+    return { ...d, kept, status: kept ? "Kept by q05" : "Vetoed by q05" };
+  });
+
+  const meanAll = trades.reduce((s, d) => s + d.r, 0) / N;
+  const stdAll = Math.sqrt(trades.reduce((s, d) => s + (d.r - meanAll) ** 2, 0) / N);
+  const sampleSkew = trades.reduce((s, d) => s + Math.pow((d.r - meanAll) / Math.max(1e-9, stdAll), 3), 0) / N;
+
+  const keptTrades = annotated.filter(d => d.kept);
+  const meanKept = keptTrades.length ? keptTrades.reduce((s, d) => s + d.r, 0) / keptTrades.length : 0;
+  const bigWinnersAll = trades.filter(d => d.r >= 5.0).length;
+  const bigWinnersKept = keptTrades.filter(d => d.r >= 5.0).length;
+
+  return { annotated, curve, meanAll, meanKept, sampleSkew, bigWinnersAll, bigWinnersKept, deltaEV: meanKept - meanAll };
+}
+```
+
+```{ojs}
+//| echo: false
+html`
+<div class="kpi-strip">
+  <div class="kpi-box">
+    <div class="kpi-label">Realized Sample Skew (γ₃)</div>
+    <div class="kpi-value">${skewSim.sampleSkew >= 0 ? "+" : ""}${skewSim.sampleSkew.toFixed(2)}</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Unfiltered Expectancy</div>
+    <div class="kpi-value">${skewSim.meanAll >= 0 ? "+" : ""}${skewSim.meanAll.toFixed(3)}R</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Expectancy Impact (ΔE[R])</div>
+    <div class="kpi-value" style="color: ${skewSim.deltaEV >= 0 ? 'var(--lab-good)' : 'var(--lab-bad)'};">
+      ${skewSim.deltaEV >= 0 ? "+" : ""}${skewSim.deltaEV.toFixed(3)}R
+    </div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Outliers (≥ +5R) Kept</div>
+    <div class="kpi-value">${skewSim.bigWinnersKept} / ${skewSim.bigWinnersAll}</div>
+  </div>
+</div>
+`
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 255,
+  marginLeft: 52,
+  marginRight: 18,
+  marginTop: 18,
+  style: { background: "transparent", fontSize: "12px" },
+  x: { label: "Synthetic event sequence" },
+  y: { label: "Cumulative R", grid: true },
+  color: {
+    legend: true,
+    domain: ["Unfiltered Universe", "After q05 Tail Veto"],
+    range: ["#7D8590", skewSim.deltaEV >= 0 ? "#2AA198" : "#D9534F"]
+  },
+  marks: [
+    Plot.ruleY([0], { stroke: "currentColor", strokeOpacity: 0.35 }),
+    Plot.lineY(skewSim.curve, { x: "idx", y: "cumR", stroke: "series", strokeWidth: 2.1 })
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 210,
+  marginLeft: 52,
+  marginRight: 18,
+  marginTop: 14,
+  style: { background: "transparent", fontSize: "12px" },
+  x: { label: "Volatility scale σ(X)", tickFormat: d => `${(d * 100).toFixed(1)}%` },
+  y: { label: "Realized payoff (R)", grid: true },
+  color: {
+    legend: true,
+    domain: ["Kept by q05", "Vetoed by q05"],
+    range: ["#2AA198", "#D9534F"]
+  },
+  marks: [
+    Plot.ruleY([0], { stroke: "currentColor", strokeOpacity: 0.3 }),
+    Plot.dot(skewSim.annotated, { x: "vol", y: "r", fill: "status", r: 2.6, fillOpacity: 0.75 })
+  ]
+})
+```
+
+*Slide **Positive-skew regime share ($w$)** to `0.10` (realized skew $\hat{\gamma}_3 < -2$): the `q05` veto turns a losing stream positive by removing deep left-tail crashes. Slide $w$ to `0.85` ($\hat{\gamma}_3 > +2.5$): the exact same `q05` veto strips out the red high-convexity winners in the upper-right quadrant.*
+:::
+
+---
+
+## 4. Reproducible Synthetic Benchmark
+
+The script below demonstrates both regimes using scikit-learn's pinball-loss `HistGradientBoostingRegressor(loss="quantile", quantile=0.05)`:
+
+```python
+import numpy as np
+from sklearn.ensemble import HistGradientBoostingRegressor
+
+rng = np.random.default_rng(2026)
+N = 3600
+vol = rng.uniform(0.015, 0.065, size=N)
+sig = rng.normal(0, 1, size=N)
+X = np.column_stack([vol, sig, rng.normal(0, 1, size=(N, 2))])
+
+# Short-horizon 10-day raw return (dominated by symmetric scale noise)
+ret_10d = 0.004 * sig + rng.normal(0, 3.4 * vol)
+
+# Regime A: Positive skew (-1R stop truncates downside; high vol drives right tail)
+p_run = 0.04 + 0.24 * ((vol - 0.015) / 0.050) ** 1.6 * (sig > -0.3)
+is_run = rng.uniform(0, 1, size=N) < p_run
+pos_R = np.where(
+    is_run,
+    2.5 + rng.exponential(scale=5.5 * (vol / 0.04)),
+    np.where(rng.uniform(0, 1, N) < 0.30, rng.uniform(0.2, 1.4, N), -1.0),
+)
+
+# Regime B: Negative skew (steady +0.42R gains; unstopped gap-crashes scale with vol)
+p_gap = 0.02 + 0.22 * ((vol - 0.015) / 0.050) ** 1.6
+is_gap = rng.uniform(0, 1, size=N) < p_gap
+neg_R = np.where(
+    is_gap,
+    -(2.0 + rng.exponential(scale=3.2 * (vol / 0.04))),
+    rng.normal(0.42, 0.30, N),
+)
+
+tr, te = slice(0, 2200), slice(2200, 3600)
+q05 = HistGradientBoostingRegressor(
+    loss="quantile", quantile=0.05, max_depth=3, random_state=0
+).fit(X[tr], ret_10d[tr])
+
+scores = q05.predict(X[te])
+keep = scores >= np.quantile(scores, 0.30)  # Veto lowest 30% of predicted q05
+
+n_outliers_all = int((pos_R[te] >= 8.0).sum())
+n_outliers_kept = int((pos_R[te][keep] >= 8.0).sum())
+print(f"Positive-Skew E[R]: {pos_R[te].mean():+.3f}R -> q05-Vetoed: {pos_R[te][keep].mean():+.3f}R (outliers >=8R kept: {n_outliers_kept}/{n_outliers_all})")
+print(f"Negative-Skew E[R]: {neg_R[te].mean():+.3f}R -> q05-Vetoed: {neg_R[te][keep].mean():+.3f}R")
+```
+
+Verified script output:
+
+- **Positive-Skew $\mathbb{E}[R]$:** drops from **`+0.570R` $\to$ `+0.264R`** (`31` of `60` outliers $\ge +8R$ kept; `29` vetoed).
+- **Negative-Skew $\mathbb{E}[R]$:** improves by **`+0.226R`/event** (`-0.260R` $\to$ `-0.034R`).
+
+---
+
+## 5. Matching Model Architecture to Sample Size (`TabPFN` / `TabICL` vs. `GBDT`)
+
+Once you confirm a problem is genuinely **negatively skewed** and warrants a calibrated tail-risk shield (`q05` for downside jump risk, or `q95` for upside squeeze risk), base-learner selection depends heavily on **effective event count $N$**:
+
+| Sample Regime | Typical Domain Examples | Recommended Base Architecture + Calibration | Rationale |
+|---|---|---|---|
+| **Small-$N$ Rare Events (`N = 100–3,000`)** | Clinical trial readouts, post-earnings gaps, distressed credit events, rare equipment hazards | **Tabular Foundation Models (`TabICL` / `TabPFN`) + Out-of-Context Split `CQR`** | Unregularized tree splits easily overfit small annual cohorts, whereas pre-trained in-context tabular priors generalize well on small tables (Hollmann et al., 2025; Qu et al., 2025) and Split `CQR` calibrates finite-sample tail bounds. |
+| **Large-$N$ Frequent Regimes (`N > 15,000`)** | High-frequency mean-reversion pullbacks, retail demand anomalies, consumer credit scoring | **Shallow Regularized `GBDT` / `XGBoost` (`max_depth=3..4`) + Rolling `ACI`** | Scales well beyond transformer context windows with low CPU inference latency and sharp threshold learning. |
+
+::: {.column-margin}
+**Hygiene rule for `TabPFN` / `TabICL`:** Always partition `X_context` and `X_calibration` strictly disjointly (with a temporal purge gap). Calibrating `CQR` on rows inside the transformer's context window compresses residuals and under-covers live tails.
+:::
+
+---
+
+## Summary Checklist
+
+1. **Measure payoff skewness before deploying a risk filter.** Avoid bolting a `q05` downside veto onto a positively skewed process whose downside is already truncated by a mechanical stop.
+2. **Reserve conformal tail vetoes (`q05` / `q95`) for negative-skew hazards**—unstopped jump risk, financing cliffs, and unhedged mean reversion.
+3. **On positive-skew processes, control risk via position sizing and trailing exit structure**, letting realized excursion separate right-tail outliers from noise.
+
+## References
+
+- Romano, Y., Patterson, E., & Candès, E. J. (2019). *Conformalized Quantile Regression*. NeurIPS.
+- Hollmann, N., Müller, S., Purucker, L., et al. (2025). *Accurate predictions on small data with a tabular foundation model (`TabPFN`)*. Nature.
+- Qu, J., Holzmüller, D., Varoquaux, G., & Le Morvan, M. (2025). *TabICL: A Tabular Foundation Model for In-Context Learning on Large Data*. arXiv.
+- Taleb, N. N. (2020). *Statistical Consequences of Fat Tails*. STEM Academic Press.

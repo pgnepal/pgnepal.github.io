@@ -1,0 +1,245 @@
+---
+title: "Portfolio Mechanics That Break Textbooks: Slot Displacement, Drawdown Throttles & Drift Bands"
+subtitle: "Three finite-capacity phenomena where isolated-expectancy and high-turnover rebalancing intuition can backfire in real portfolios."
+author: "Prakash Giri"
+date: "2026-12-31"
+categories: [Quantitative Research, Portfolio Construction, Risk Engineering]
+description: "Discrete-event capacity simulation of finite-slot blocking, structural trade-offs in reactive PnL drawdown throttling, and low-turnover drift-band rebalancing."
+---
+
+> **Note #08 · Summary.** Classical portfolio theory assumes frictionless, infinitely divisible capital and stationary covariances. Practical systematic books operate under **discrete concentration limits ($M$ finite slots)**, **clustered opportunity arrivals**, and **non-zero turnover friction**. Under those constraints, three structural mechanics emerge: (1) adding a standalone positive-EV stream can materially lower terminal wealth via **finite-slot blocking**, (2) **reactive equity-curve drawdown throttling** suffers from path-asymmetric rebound starvation, and (3) **low-turnover drift-band rebalancing** avoids covariance-chasing turnover across positive-skew sleeves. *(Simulated figures below illustrate stylized synthetic dynamics.)*
+
+## 1. Mechanic #1: Finite-Slot Blocking ("The Parking Lot Problem")
+
+Suppose a portfolio enforces discrete concentration limits: capital is partitioned into $M = 8$ equal-risk slots. Consider two uncorrelated synthetic signal streams:
+
+- **Primary Stream (Clustered High-Convexity Arrivals):** Arrives in bursts when regime conditions align ($\mathbb{E}[R] = +0.75R$, holding period $\tau_1 = 25$ days).
+- **Secondary Stream (Frequent Low-Payoff Arrivals):** Arrives frequently ($\approx 1.1$ expected arrivals/day, $\mathbb{E}[R] = +0.09R > 0$, win rate `54%`, holding period $\tau_2 = 8$ days).
+
+Evaluated in isolation, the Secondary Stream is profitable ($\mathbb{E}[R] > 0$). Under infinite capacity, adding an uncorrelated positive-EV stream always increases expected wealth.
+
+**Inside a bounded $M$-slot book, unrestricted slot sharing saturates capacity and blocks high-convexity arrivals.**
+
+### Loss-Network Intuition
+
+By analogy to an $M/G/c/c$ loss system ($c = M$ finite servers, zero waiting room—though with bursty non-Poisson primary arrivals), high-frequency secondary arrivals keep most slots occupied during quiet periods ($1.1 \times 8 \approx 8.8$ offered load). When a primary burst arrives simultaneously, open capacity is exhausted—blocking the exact outliers that drive right-tail compounding.
+
+As a first-order economic heuristic, a secondary arrival only adds net portfolio value when its standalone payoff exceeds the **opportunity shadow cost** of blocking a primary arrival during $\tau_2$:
+
+$$
+\mathbb{E}[R_{\text{secondary}}] \;\gtrsim\; p_{\text{displace}}(\text{occupancy}, \tau_2)\,\cdot\,\mathbb{E}[R_{\text{primary}}]
+$$
+
+::: {.column-margin}
+**The `Idle-Capacity Guard`:** Allowing secondary entries *only* when current total occupancy sits below a low threshold (e.g., `< 2` or `< 3` active slots out of $M = 8$) puts genuinely idle cash to work while keeping most slots open for primary bursts.
+:::
+
+---
+
+## 2. Interactive Simulator: Finite-Slot Opportunity-Cost Blocking {#lab-slots}
+
+Adjust the **Idle-Occupancy Threshold** below (`0` = Primary Only, `3` = Secondary allowed only when `< 3` slots are busy, `8` = Unrestricted slot sharing) on a self-financing entry-locked simulator:
+
+::: {.ojs-panel}
+::: {.ojs-panel-title}
+Interactive Lab · Finite-Slot Capacity Blocking (Synthetic Discrete-Event Book)
+:::
+
+```{ojs}
+//| echo: false
+viewof idleThreshold = Inputs.range([0, 8], {
+  value: 8,
+  step: 1,
+  label: "Idle-occupancy threshold: allow Secondary (+0.09R) only when busy slots <"
+})
+
+viewof fillerEV = Inputs.range([0.02, 0.25], {
+  value: 0.09,
+  step: 0.01,
+  label: "Secondary stream standalone E[R]"
+})
+```
+
+```{ojs}
+//| echo: false
+slotSim = {
+  function runBook(thresh) {
+    let seed = 99;
+    function rng() {
+      let t = (seed += 0x6D2B79F5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }
+
+    const nDays = 1500;
+    const mSlots = 8;
+    let cash = 100000;
+    let openPos = []; // { rem, tot, notional, gain }
+    let coreTaken = 0, coreBlocked = 0, fillerTaken = 0;
+    const curve = [];
+
+    function markToMarket() {
+      let eq = cash;
+      for (const p of openPos) {
+        const fracElapsed = (p.tot - p.rem) / p.tot;
+        eq += p.notional * (1.0 + p.gain * fracElapsed);
+      }
+      return eq;
+    }
+
+    for (let d = 0; d < nDays; d++) {
+      const nextOpen = [];
+      for (const p of openPos) {
+        if (p.rem <= 1) cash += p.notional * (1.0 + p.gain);
+        else nextOpen.push({ ...p, rem: p.rem - 1 });
+      }
+      openPos = nextOpen;
+
+      const mtmEq = markToMarket();
+
+      // Secondary stream arrives daily (only permitted when total busy slots < thresh)
+      for (let k = 0; k < 2; k++) {
+        const uArrive = rng();
+        const uWin = rng();
+        if (uArrive < 0.55 && openPos.length < mSlots && openPos.length < thresh) {
+          const winR = (fillerEV + 0.46 * 0.80) / 0.54;
+          const rMult = uWin < 0.54 ? winR : -0.80;
+          const alloc = Math.min(cash, mtmEq / mSlots);
+          if (alloc > 0) {
+            cash -= alloc;
+            openPos.push({ rem: 8, tot: 8, notional: alloc, gain: rMult * 0.08 });
+            fillerTaken++;
+          }
+        }
+      }
+
+      // Primary clustered bursts every 35 days
+      if (d % 35 === 0 || d % 35 === 1) {
+        for (let c = 0; c < 4; c++) {
+          const uBig = rng();
+          const uSize = rng();
+          const rMult = uBig < 0.28 ? (3.0 + 4.5 * uSize) : -1.0;
+          if (openPos.length < mSlots) {
+            const alloc = Math.min(cash, mtmEq / mSlots);
+            if (alloc > 0) {
+              cash -= alloc;
+              openPos.push({ rem: 25, tot: 25, notional: alloc, gain: rMult * 0.08 });
+              coreTaken++;
+            }
+          } else {
+            coreBlocked++;
+          }
+        }
+      }
+
+      if (d % 10 === 0 || d === nDays - 1) {
+        curve.push({ day: d, equity: markToMarket() });
+      }
+    }
+    return { equity: markToMarket(), coreTaken, coreBlocked, fillerTaken, curve };
+  }
+
+  const pureCore = runBook(0);
+  const idleGuard = runBook(3);
+  const current = runBook(idleThreshold);
+
+  const merged = [
+    ...pureCore.curve.map(d => ({ ...d, policy: "Primary Only (threshold = 0)" })),
+    ...idleGuard.curve.map(d => ({ ...d, policy: "Idle Guard (busy < 3)" })),
+    ...current.curve.map(d => ({ ...d, policy: `Selected Policy (busy < ${idleThreshold})` }))
+  ];
+
+  return { pureCore, idleGuard, current, merged };
+}
+```
+
+```{ojs}
+//| echo: false
+html`
+<div class="kpi-strip">
+  <div class="kpi-box">
+    <div class="kpi-label">Primary-Only Terminal Equity</div>
+    <div class="kpi-value">$${Math.round(slotSim.pureCore.equity).toLocaleString()}</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Selected Policy Equity</div>
+    <div class="kpi-value" style="color: ${slotSim.current.equity >= slotSim.pureCore.equity * 0.95 ? 'var(--lab-good)' : 'var(--lab-bad)'};">
+      $${Math.round(slotSim.current.equity).toLocaleString()}
+    </div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Primary Arrivals Captured</div>
+    <div class="kpi-value">${slotSim.current.coreTaken} / ${slotSim.current.coreTaken + slotSim.current.coreBlocked}</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Secondary Trades Taken</div>
+    <div class="kpi-value">${slotSim.current.fillerTaken}</div>
+  </div>
+</div>
+`
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 245,
+  marginLeft: 62,
+  marginRight: 18,
+  marginTop: 16,
+  style: { background: "transparent", fontSize: "12px" },
+  x: { label: "Synthetic trading days" },
+  y: { label: "Mark-to-market equity ($)", grid: true, tickFormat: d => `$${Math.round(d / 1000)}k` },
+  color: {
+    legend: true,
+    domain: [
+      "Primary Only (threshold = 0)",
+      "Idle Guard (busy < 3)",
+      `Selected Policy (busy < ${idleThreshold})`
+    ],
+    range: ["#7D8590", "#2AA198", "#D9534F"]
+  },
+  marks: [
+    Plot.lineY(slotSim.merged, { x: "day", y: "equity", stroke: "policy", strokeWidth: 2 })
+  ]
+})
+```
+
+*At the default `+0.09R` secondary expectancy, unrestricted sharing (`busy < 8`) blocks `289` of `344` (`84.0%`) primary arrivals and reduces terminal equity by **`37.1%`** (`$662,913` $\to$ `$417,219`), whereas restricting secondary trades to `busy < 3` retains `70.6%` primary capture (`$634,925`)—and `busy < 2` retains `84.6%` (`$654,193`).*
+:::
+
+---
+
+## 3. Mechanic #2: Path Asymmetry in Reactive Equity-Curve Throttling
+
+A common heuristic says: *"Trade your equity curve—if portfolio equity drops below a drawdown threshold from its high-water mark, cut position sizes by $50\%$ until equity recovers."*
+
+On positively skewed return streams with clustered recoveries, reactive PnL throttling faces an inherent **path-timing asymmetry**:
+
+1. **Full-size entry into drawdowns:** Losses that push the book into drawdown are necessarily realized at `100%` unthrottled size.
+2. **Throttled participation in rebounds:** Positively skewed strategies often recover a large fraction of drawdown in the first sharp dispersion wave following a correction. Entering that rebound at `50%` size doubles the gross return required to reclaim the prior peak—extending time underwater and leaving the book vulnerable to subsequent pullbacks before recovery completes.
+
+**Structural alternative:** Condition exposure on **exogenous state variables** (cross-sectional breadth, volatility term structure, or anytime-valid calibration drift detectors as in [Note #02](../02-anytime-valid-evalues-killswitch/index.qmd)) rather than lagged portfolio PnL, while sweeping genuinely idle cash into short-duration risk-free reserves.
+
+---
+
+## 4. Mechanic #3: Drift-Band Rebalancing vs. Rolling Sample-Variance Optimizers
+
+When combining $3\text{–}4$ low-correlation sleeves ($\rho \in [0.15, 0.35]$), rebalancing monthly via rolling short-window **Inverse-Volatility (`Inv-Vol`)** or **Hierarchical Risk Parity (`HRP`)** introduces two well-documented drags (DeMiguel et al., 2009):
+
+- **Upside-variance penalty:** When a positively skewed sleeve experiences a strong upside trend, its trailing realized variance rises—causing short-window inverse-variance weights to *trim the winning trend* purely due to upside dispersion.
+- **Turnover friction:** Frequent covariance re-estimation generates substantial two-way rebalance turnover without improving out-of-sample risk-adjusted return over fixed strategic weights rebalanced only when allocations drift beyond a tolerance band (e.g., $\pm 5$ percentage points).
+
+---
+
+## Summary Design Principles for Multi-Sleeve Books
+
+1. **Simulate secondary streams inside the shared finite-slot book** rather than adding standalone backtest equity curves, and enforce an explicit `idle_occupancy` ceiling.
+2. **Deduplicate overlapping exposures across sleeves** under a unified single-entity concentration cap so independent models cannot silently double-allocate into the same risk factor.
+3. **Prefer exogenous regime conditioning and tolerance-band rebalancing** over reactive PnL drawdown throttles and high-turnover short-window covariance weights.
+
+## References
+
+- Kelly, F. P. (1991). *Loss Networks* ($M/G/c/c$ Blocking Systems). Annals of Applied Probability.
+- DeMiguel, V., Garlappi, L., & Uppal, R. (2009). *Optimal Versus Naive Diversification: How Inefficient is the $1/N$ Portfolio Strategy?* Review of Financial Studies.
+- López de Prado, M. (2016). *Building Diversified Portfolios that Outperform Out-of-Sample*. Journal of Portfolio Management.

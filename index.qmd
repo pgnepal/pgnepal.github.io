@@ -10,7 +10,7 @@ listing:
   categories: false
   fields: [date, title, description, reading-time, categories]
   date-format: "YYYY-MM-DD"
-  max-items: 5
+  max-items: 8
 ---
 
 ::: {.lab-hero}
@@ -66,5 +66,5 @@ Promotion gates, drift detection, execution transaction-cost analysis, and deter
 ### Follow Future Research Notes
 I publish 1–2 long-form technical notes per month — covering statistical methodology, reproducible code, and honest negative results. No hype, no daily noise.
 
-Subscribe via [RSS](research.xml) or connect on [LinkedIn](https://www.linkedin.com/) and [GitHub](https://github.com/pgnepal). *(Ready for a Buttondown or Substack embed whenever you add your newsletter URL.)*
+Subscribe via [RSS](research.xml) or follow open-source releases on [GitHub](https://github.com/pgnepal).
 :::

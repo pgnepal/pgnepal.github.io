@@ -1,0 +1,149 @@
+---
+title: "The Retrospective Inclusion Mirage: Four Silent Ways Backtests Lie"
+subtitle: "Forensic diagnostics for vendor backfill bias, same-day selection lookahead, open-to-open drift omissions, and tight-stop friction taxes."
+author: "Prakash Giri"
+date: "2026-12-29"
+categories: [Quantitative Research, Systems, Data Hygiene]
+description: "Why clean-looking pipelines fabricate performance—and four deterministic Python assertions that catch silent leakage before capital is at risk."
+---
+
+> **Note #04 · Summary.** Everyone checks for obvious `shift(-1)` typos. The backtest mirages that survive casual code review are subtler: **retrospective vendor inclusion bias** (where a feature has `0.000` correlation inside covered rows yet inflates backtest returns via non-random missingness), **Day-0 selection lookahead**, **partial-weight drift omissions in Next-Open (`MOO`) execution**, and **tight-stop friction taxes**. Here is how each artifact hides—and the deterministic assertions that catch them. *(All numerical outputs below are generated on synthetic benchmarks.)*
+
+## 1. Lie #1: The Retrospective Vendor Inclusion Mirage
+
+Suppose you integrate a historical fundamental or alternative-data table (e.g., quarterly filings, analyst revisions, or supply-chain metrics) into a point-in-time universe of $M$ historical entities. Every record uses its exact filing acceptance timestamp—zero timestamp lookahead.
+
+You test a non-vetoing tie-breaker score: candidates with strong feature $F_{i,t}$ receive a small ranking bonus; candidates missing $F_{i,t}$ receive a neutral fallback score. Simulated performance jumps and parameter sensitivity looks smooth.
+
+**Then you run a 3-line forensic decomposition and revoke the entire result.**
+
+### The Mechanism
+
+Even when historical timestamps are `100%` accurate, many third-party tables are **populated retrospectively**: companies that survived and grew into today's index constituents were backfilled completely, while smaller entities that stagnated, merged in distress, or delisted five years ago have sparse or missing historical records.
+
+Let $I_{i,t} \in \{0, 1\}$ indicate whether vendor table coverage exists for asset $i$ at time $t$. Even if feature $F_{i,t}$ is **pure white noise** ($\text{corr}(F, R \mid I = 1) = 0$):
+
+$$
+\mathbb{E}[R_{i,t} \mid I_{i,t} = 1] \;\gg\; \mathbb{E}[R_{i,t} \mid I_{i,t} = 0]
+$$
+
+Any ranking bonus, imputation rule, or tree split that distinguishes `present` from `missing` silently harvests **retrospective survivorship knowledge** disguised as fundamental signal!
+
+::: {.column-margin}
+**Try it interactively:** Visit the companion [How Backtests Lie Forensic Sandbox](../../labs/how-backtests-lie.qmd) in `Labs` to toggle vendor inclusion bias, lookahead leaks, and $K$-trial selection on pure random-walk noise.
+:::
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(2026)
+M = 4000
+true_return_R = rng.normal(0.05, 1.4, size=M)
+useless_feature = rng.normal(0, 1, size=M)  # True predictive skill = ZERO
+
+# Vendor backfilled eventual winners at 88%, eventual losers/delistings at 42%
+p_covered = np.where(true_return_R > 0, 0.88, 0.42)
+is_covered = rng.uniform(0, 1, size=M) < p_covered
+
+# Seemingly innocent ranker: neutral -0.5 fallback when vendor record is missing
+composite_rank = np.where(is_covered, 0.5 + 0.2 * useless_feature, -0.5)
+top_quartile = composite_rank >= np.quantile(composite_rank, 0.75)
+
+print(f"Apparent Top-Quartile E[R]: {true_return_R[top_quartile].mean():+.3f}R (vs {true_return_R.mean():+.3f}R universe)")
+print(f"Forensic Check 1 — Within-covered corr(F, R): {np.corrcoef(useless_feature[is_covered], true_return_R[is_covered])[0, 1]:+.4f}")
+print(f"Forensic Check 2 — Covered E[R]={true_return_R[is_covered].mean():+.3f}R vs Missing E[R]={true_return_R[~is_covered].mean():+.3f}R")
+```
+
+Verified standalone script output:
+
+- **Apparent Top-Quartile $\mathbb{E}[R]$:** **`+0.453R`** vs. `+0.027R` universe mean (**`+0.426R` artificial expectancy gain**).
+- **Within-Covered Correlation $\text{corr}(F, R \mid I=1)$:** **`+0.0033`** (*statistically zero*).
+- **Coverage Split:** **`+0.416R` (covered) vs. `-0.681R` (missing)** — the entire apparent lift came from vendor coverage completeness.
+
+**Mandatory Audit Rule:** Before running *any* portfolio simulation on an external table, assert both (1) $\ge 95\%$ point-in-time coverage across historical delisted names, and (2) statistically significant cross-sectional rank IC *strictly inside* the $I_{i,t} = 1$ subset (see `inclusion_bias_audit` in [`quant-eval-gates`](../../labs/quant-eval-gates.qmd)).
+
+---
+
+## 2. Lie #2: Same-Day (`Day-0`) Catalyst Selection Lookahead
+
+In intraday (`1m` / `5m`) event studies, researchers often build a compact cache of "in-play catalyst sessions"—for example, stock-days with $\ge 3\times$ relative volume or $\ge +4\%$ daily move—and then test intraday opening-range or pullback triggers on that table.
+
+The subtle trap: **full-day relative volume and full-day percent change are only known at `16:00 ET`**. Testing a `09:40 ET` entry on rows selected using `16:00 ET` summaries conditions on the day finishing strong—producing $> 95\%$ green `Day-0` rows by construction!
+
+**Mandatory Audit Rule:** Separate `Day-0` (only valid if selected strictly from **pre-market `<= 09:29 ET`** gap/volume state) from **`Day+1`** (strictly causal next-day continuation). Assert that your candidate table's unconditional `Day-0` open-to-close green rate sits near the empirical base rate ($\approx 48\%\text{–}52\%$).
+
+---
+
+## 3. Lie #3: Overnight Ownership & Weight-Drift Shortcuts in `MOO` Backtests
+
+When evaluating daily end-of-day (`EOD`) target weights $w_t$ that execute Next-Day Market-on-Open (`MOO` at $\text{Open}_{t+1}$), vectorized shortcuts easily misattribute **who owns the overnight gap** ($\text{Close}_{t-1} \to \text{Open}_t$) or ignore **partial-weight drift** between rebalances:
+
+1. **Overnight interval** ($\text{Close}_{t-1} \to \text{Open}_t$): earned by the **drifted closing weight** $w_{\text{close}, t-1}$ already held before the opening auction fills.
+2. **Opening auction rebalance** (at $\text{Open}_t$): trades from pre-open drifted weight $w_{\text{pre\_open}, t}$ to yesterday's EOD target $w_{\text{exec}} = w_{t-1}$, paying turnover cost $|w_{\text{exec}} - w_{\text{pre\_open}, t}| \cdot c$.
+3. **Regular-hours session** ($\text{Open}_t \to \text{Close}_t$): earned by the **new executed weight** $w_{\text{exec}}$.
+
+```python
+def exact_moo_daily_return(
+    open_px: np.ndarray,
+    close_px: np.ndarray,
+    target_w_eod: np.ndarray,
+    cost_bps: float = 10.0,
+) -> np.ndarray:
+    """Self-financing daily return accounting for EOD signals executed T+1 MOO."""
+    cost = cost_bps * 1e-4
+    n = len(close_px)
+    r_port = np.zeros(n, dtype=float)
+    w_close = 0.0  # Drifted weight carried out of Close[t-1]
+
+    for t in range(1, n):
+        r_overnight = (open_px[t] / close_px[t - 1]) - 1.0
+        r_intraday = (close_px[t] / open_px[t]) - 1.0
+
+        g_on = 1.0 + w_close * r_overnight
+        w_pre_open = (w_close * (1.0 + r_overnight)) / g_on
+
+        w_exec = target_w_eod[t - 1]
+        fee_frac = abs(w_exec - w_pre_open) * cost
+
+        g_intra = 1.0 + w_exec * r_intraday
+        r_port[t] = g_on * (1.0 - fee_frac) * g_intra - 1.0
+        w_close = (w_exec * (1.0 + r_intraday)) / g_intra
+
+    return r_port
+```
+
+---
+
+## 4. Lie #4: The Tight-Stop Friction Tax
+
+In risk-normalized ($R$-multiple) evaluation, every trade risks `1R` across a percentage stop distance $d_{\text{stop}} = |P_{\text{entry}} - P_{\text{stop}}| / P_{\text{entry}}$. If one-way execution friction (half-spread + market impact + commission) equals $c$, then **every trade pays an immediate deterministic $R$-tax** of:
+
+$$
+\text{Friction Tax (in } R\text{)} \;=\; \frac{2c}{d_{\text{stop}}}
+$$
+
+Notice the nonlinear explosion as timeframe and stop width shrink:
+
+| Timeframe | Typical Stop Width $d_{\text{stop}}$ | One-Way Friction $c$ | Round-Trip Tax in $R$ | Gross Edge Needed Just to Break Even |
+|---|---|---|---|---|
+| **Multi-week swing** | `7.50%` | `10 bps` (`0.10%`) | **`0.027R`** | `+0.027R` (minor drag) |
+| **Intraday `30m`** | `2.50%` | `10 bps` (`0.10%`) | **`0.080R`** | `+0.080R` (requires strong catalyst edge) |
+| **Intraday `5m` scalp** | `0.85%` | `10 bps` (`0.10%`) | **`0.235R`** | **`+0.235R`** *(overwhelms modest gross intraday edges)* |
+
+::: {.column-margin}
+**Doubled-friction stress gate:** Any strategy whose net risk-adjusted return collapses when $c$ is doubled (`10 bps` $\to$ `20 bps`) is harvesting simulated fill optimism rather than structural signal.
+:::
+
+---
+
+## Summary: Four Pre-Flight Assertions for Every Study
+
+1. **Inclusion-bias assertion:** Require $\ge 95\%$ PIT coverage across delistings and verify within-covered rank IC before portfolio simulation.
+2. **Intraday base-rate assertion:** Verify `Day-0` candidate open-to-close `pct_green` $\approx 50\%$ unless conditioned strictly on `<= 09:29 ET` pre-market state.
+3. **Self-financing `MOO` return accounting:** Track drifted overnight and intraday weights explicitly before charging rebalance turnover.
+4. **`2x` friction survival:** Compute $2c / d_{\text{stop}}$ up front and require positive net expectancy under $2\times$ baseline slippage.
+
+## References
+
+- Bailey, D. H., Borwein, J., López de Prado, M., & Zhu, Q. J. (2014). *Pseudo-Mathematics and Financial Charlatanism: The Effects of Backtest Overfitting on Out-of-Sample Performance*. Notices of the AMS.
+- López de Prado, M. (2018). *Advances in Financial Machine Learning*. Wiley.
