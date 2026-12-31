@@ -6,7 +6,7 @@ toc: false
 
 I am **Prakash Giri**, a data scientist and applied statistician based in **Chicago, IL**, specializing in **large-scale decision-making systems, causal inference, statistical learning, and multi-objective optimization**.
 
-In industry practice, my work centers on turning noisy observational and experimental data into **prescriptive allocation and ranking decisions**—spanning personalized **recommendation systems**, **Customer Lifetime Value (`LTV`) modeling**, **Marketing Mix & commercial investment allocation models**, and **multi-objective constrained optimization** where incremental lift, margin, and budget constraints must be balanced simultaneously.
+My applied modeling background and research interests center on turning noisy observational and experimental data into **prescriptive allocation and ranking decisions**—across problem settings such as **recommendation systems**, **Customer Lifetime Value (`LTV`) modeling**, **Marketing Mix & budget allocation models**, and **multi-objective constrained optimization** where incremental lift, margin, and capacity limits must be balanced simultaneously.
 
 Across those systems, one lesson repeats constantly: **high predictive fit ($R^2$ or AUC) on a passive holdout split does not mean a model will make the right decision when you intervene.** This site serves as my personal research notebook exploring the statistical, causal, and engineering foundations of reliable decision systems.
 

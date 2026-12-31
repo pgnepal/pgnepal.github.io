@@ -4,7 +4,7 @@ subtitle: "Interactive browser simulations and non-proprietary statistical evalu
 toc: false
 ---
 
-All public labs and packages focus strictly on **uncertainty calibration, sequential drift governance, forensic backtest hygiene, and portfolio risk mechanics** — zero-backend browser simulations on synthetic processes and reusable statistical plumbing independent of any proprietary strategy.
+All public labs and packages focus on **graphical causal identification, uncertainty calibration, sequential drift governance, forensic backtest hygiene, and portfolio risk mechanics** — zero-backend browser simulations on synthetic processes and reusable statistical plumbing independent of any proprietary strategy.
 
 ## Interactive Browser Simulators
 
@@ -94,7 +94,7 @@ Discrete-event capacity simulation showing how frequent low-payoff trades block 
 LAB 09 · CAUSAL DAGs
 :::
 ### Good vs. Bad Controls (`R²` Mirage)
-Toggle confounders, mediators, and pre-outcome colliders on an interactive causal DAG and watch holdout `R²` hit `94%` right as treatment sign flips.
+Toggle confounders, mediators, and pre-outcome colliders on an interactive causal DAG and watch holdout `R²` hit `96%` right as treatment sign flips.
 
 [Launch Causal DAG Lab →](research/09-graphical-causal-ml-colliders-mediators/index.qmd#lab-causal-dag)
 :::

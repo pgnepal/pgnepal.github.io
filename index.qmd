@@ -35,7 +35,7 @@ Long-form technical essays and interactive browser labs on graphical causal infe
 [Data Science & Decision Systems · Chicago, IL]{.bio-strip-loc}
 :::
 
-I design large-scale production **decision and recommendation systems, LTV and marketing mix models, causal inference pipelines, and multi-objective investment optimization engines**. Here I write independently about what actually holds up when textbook ML meets confounding, collider traps, non-stationarity, and real-world decision constraints.
+I write independently about statistical learning, causal inference, and decision optimization across application settings including **recommendation systems, customer lifetime value (`LTV`) modeling, marketing mix & budget allocation models, and non-stationary quantitative systems**—examining what actually holds up when textbook ML meets confounding, collider traps, and real-world constraints.
 
 ::: {.bio-strip-links}
 [Background & Research Principles →](about.qmd)

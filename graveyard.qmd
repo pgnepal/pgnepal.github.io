@@ -97,10 +97,10 @@ In applied machine learning and quantitative research, **knowing what fails—an
 ::: {.graveyard-entry #graveyard-09}
 [NEGATIVE RESULT]{.lab-badge} [CAUSAL IDENTIFICATION]{.lab-badge}
 
-### 09. Selecting Decision-Model Controls by Holdout $R^2$ or SHAP Importance
+### 09. Selecting Decision-Model Controls by Holdout $R^2$ Without a Causal Graph
 **Hypothesis:** Improve an observational uplift, LTV, or investment-response model (`DML` or `GBDT`) by adding every timestamp-valid covariate ($t < t_Y$) that increases cross-validated $R^2$.
 
-**Why it failed:** Both post-outcome colliders ($T \to C \leftarrow Y$) and **pre-outcome colliders** ($T \to C \leftarrow U \to Y$, measured strictly *before* $Y$ is realized!) carry strong signal about latent outcome drivers $U$—driving holdout $R^2$ toward `1.0` while opening a non-causal "explaining-away" path that biases or **flips the sign** of estimated treatment lift (`+1.00` true lift inverted to `-0.48` at `0.960` $R^2$). Post-treatment **mediators** ($T \to M \to Y$) likewise boost $R^2$ while blocking the indirect causal mechanism. Even cross-fitted `DML` produces narrow confidence intervals around the wrong sign when fed a collider.
+**Why it failed:** Timestamp filters block post-outcome leaks ($T \to C \leftarrow Y$), yet admit **pre-outcome colliders** ($T \to C \leftarrow U \to Y$, measured after action $T$ and before outcome $Y$) as well as post-treatment **mediators** ($T \to M \to Y$). In our synthetic benchmark ($\theta_{\text{true}} = +1.500$), adding pre-outcome collider $C$ lifts holdout $R^2$ from `0.558` to `0.931` while erasing `93.7%` of the sample effect (`+1.560` $\to$ `+0.095 ± 0.043`), and including both $M$ and $C$ lifts $R^2$ to `0.940` while **reversing the cross-fitted `DML` estimate to `-1.039 ± 0.096`**.
 
-**Governance rule:** Govern decision-model feature sets via an explicit **Directed Acyclic Graph (`DAG`)** (Cinelli, Forney & Pearl, 2022)—restricting controls to pre-treatment back-door confounders ($t_X < t_T$, audited for M-bias) *before* applying Neyman-orthogonal `DML` or multi-objective optimization. *(Proof & interactive SVG DAG lab: [Note #09](research/09-graphical-causal-ml-colliders-mediators/index.qmd).)*
+**Governance rule:** Govern decision-model feature sets via an explicit **Directed Acyclic Graph (`DAG`)** (Cinelli, Forney & Pearl, 2022)—restricting controls to back-door-admissible pre-treatment confounders *before* applying Neyman-orthogonal `DML` or multi-objective optimization. *(Proof & interactive SVG DAG lab: [Note #09](research/09-graphical-causal-ml-colliders-mediators/index.qmd).)*
 :::
