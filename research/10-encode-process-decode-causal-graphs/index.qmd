@@ -1,0 +1,626 @@
+---
+title: "Encode–Process–Decode for Causal Graph Decision Systems: Halo, Cannibalization & Network Allocation"
+subtitle: "Adapting three-stage Encode–Process–Decode architectures to confounded networks—separating common demand waves, positive complement halos, and negative substitute cannibalization in resource allocation."
+author: "Prakash Giri"
+date: "2026-12-31"
+categories: [Causal Inference, Decision Systems, Optimization]
+description: "Why no-interference siloed models and unadjusted dense regressions misallocate budgets under network spillovers—with exact KKT water-filling math, interactive browser solver, and 200-seed Monte Carlo ablation."
+---
+
+> **Note #10 · Summary.** Standard Marketing Mix (`MMM`), uplift, and resource-allocation models evaluate units in **isolated silos**—invoking the no-interference component of Rubin's `SUTVA`. Whenever interventions propagate across an interconnected system of **complements (positive halo)** and **substitutes (negative cannibalization)**, siloed optimizers ignore outgoing network externalities—under-funding halo-generating anchor nodes and over-funding low-net-return substitutes (`8.458 ± 0.460` mean net lift across `200` Monte Carlo trials, underperforming naive `1/P` equal weighting at `9.704`). Conversely, unadjusted dense network regression mistakes shared macro and cohort demand waves for positive spillover (`10.152 ± 0.365`). Structuring estimation as a three-stage Causal **Encode–Process–Decode (`EPD`)** pipeline—cross-fitted confounder orthogonalization, sparse 1-hop directed spillover estimation, and additive net-multiplier KKT optimization—achieves **`11.515 ± 0.225` with data-learned sparse support** (`98.1%` of oracle) and **`11.613 ± 0.130` with prespecified domain topology** (`98.9%` of the `11.740` oracle ceiling, cutting allocation variance by `59%` relative to dense OLS). *(All data, topologies, and parameters below are synthetic and independently constructed for methodological illustration; see [independent disclaimer](../../about.qmd).)*
+
+## 1. When No-Interference Breaks: Spillovers in Networked Allocation
+
+Classical response-curve and uplift estimators rely on the **no-interference** component of the Stable Unit Treatment Value Assumption (`SUTVA`, Rubin 1980): unit $i$'s outcome $Y_{i,t}$ depends only on unit $i$'s own spend or action $T_{i,t} \ge 0$, invariant to the allocation vector $\mathbf{T}_{-i,t}$ assigned to peer units.
+
+In multi-channel media, multi-product portfolios, and interconnected commercial systems, interference acts along **two signed directed channels** beneath **common exogenous shocks**:
+
+1. **Common Exogenous Confounders ($W_t = (M_t, G_{1,t}, \dots, G_{C,t})$):**
+   Macro or seasonal demand waves $M_t$ and cohort-level shocks $G_{g,t}$ move historical budgets $T_{i,t}$ and realized outcomes $Y_{i,t}$ simultaneously across units.
+2. **Positive 1-Hop Halo Edges ($\Gamma^+_{ij} > 0$, Complements / Anchor Nodes):**
+   Investing in anchor node $j$ increases demand at complementary partner node $i$ ($T_j \xrightarrow{+} Y_i$).
+3. **Negative 1-Hop Cannibalization Edges ($\Gamma^-_{ij} > 0$, Substitutes):**
+   Investing in substitute node $j$ displaces demand *away* from neighbor node $i$ ($T_j \xrightarrow{-} Y_i$).
+
+As a tractable parametric model of directed 1-hop exposure with separable diminishing returns (cf. Manski 2013; Aronow & Samii 2017), let $H_{k,t} = \log(1 + T_{k,t})$ and write:
+
+$$
+Y_{i,t}(\mathbf{T}_t) \;=\; \mu_i(W_t) \;+\; \alpha_i \log(1 + T_{i,t}) \;+\; \sum_{j \ne i} \big(\Gamma^+_{ij} - \Gamma^-_{ij}\big) \log(1 + T_{j,t}) \;+\; \varepsilon_{i,t}
+$$
+
+where $\mathbb{E}[\varepsilon_{i,t} \mid W_t] = 0$, $\alpha_i > 0$ is node $i$'s direct log-response coefficient (marginal direct return $\alpha_i / (1 + T_i)$), $\Gamma^+_{ij} \ge 0$ is incoming complement halo from $j \to i$, and $\Gamma^-_{ij} \ge 0$ is incoming cannibalization drag from $j \to i$.
+
+---
+
+## 2. Exact Network Optimality vs. The Siloed Objective Trap
+
+Suppose an operator allocates budget up to $B > 0$ across $P$ nodes to maximize **total expected net ecosystem lift** above zero spend (holding exogenous state $W_t$ fixed):
+
+$$
+\max_{\mathbf{T} \ge \mathbf{0}} \; F(\mathbf{T}) \;=\; \sum_{i=1}^{P} \mathbb{E}\!\left[Y_i(\mathbf{T}) - Y_i(\mathbf{0}) \;\middle|\; W_t\right] \qquad \text{subject to} \quad \sum_{k=1}^{P} T_k \le B
+$$
+
+Collecting every term multiplying $\log(1 + T_k)$—that is, taking the **outgoing column sum** of the target-by-source response matrix $A_{ij}$—yields each node's **net ecosystem response coefficient** $w_k \equiv \alpha^{\text{net}}_k$:
+
+$$
+F(\mathbf{T}) \;=\; \sum_{k=1}^{P} w_k \log(1 + T_k), \qquad w_k \;=\; \underbrace{\alpha_k}_{\text{Own Direct}} \;+\; \underbrace{\sum_{i \ne k} \Gamma^+_{ik}}_{\text{Outgoing Halo}} \;-\; \underbrace{\sum_{i \ne k} \Gamma^-_{ik}}_{\text{Outgoing Cannibalization}}
+$$
+
+### Piecewise Concavity & KKT Water-Filling Solution
+
+Notice the curvature of each coordinate term $\partial^2 F / \partial T_k^2 = -w_k / (1 + T_k)^2$:
+
+- **Nonpositive net multipliers ($w_k \le 0$):** Any node whose outgoing cannibalization equals or exceeds its own direct plus halo lift has a flat or strictly decreasing objective contribution on $T_k \ge 0$, so **$T_k^* = 0$ unconditionally**. If $\max_k w_k \le 0$, the canonical optimum leaves the budget unspent ($\mathbf{T}^* = \mathbf{0}$).
+- **Positive active candidates ($\mathcal{P}_+ = \{k : w_k > 0\} \ne \emptyset$):** Restricted to $\mathcal{P}_+$, $F$ is strictly concave and strictly increasing, so the budget constraint binds ($\sum_k T_k^* = B$) and the Karush–Kuhn–Tucker (`KKT`) conditions ($w_k / (1 + T_k^*) = \lambda$ for $T_k^* > 0$, $w_k \le \lambda$ for $T_k^* = 0$) yield the exact **water-filling law**:
+
+$$
+T_k^*(\lambda) \;=\; \max\!\left(0,\;\; \frac{w_k}{\lambda} - 1\right), \qquad \lambda \;=\; \frac{\sum_{k \in S} w_k}{B + |S|} \;>\; 0 \quad \big(S = \{k : w_k > \lambda\}\big)
+$$
+
+::: {.column-margin}
+**Why Siloed Models Misallocate Even When Unbiased Locally:** After stripping confounders $W_t$, an independent node-by-node regression estimates own direct slope $\hat{\alpha}_k \approx \alpha_k$ accurately. Its failure is *structural*: optimizing $\alpha_k$ instead of $w_k$ ignores outgoing externalities—treating a high-own-slope substitute ($\alpha_k = 1.55$, outgoing cannibalization $-1.35 \implies w_k = 0.20 < \lambda$) as far more attractive than a halo anchor ($\alpha_a = 0.95$, outgoing halo $+1.40 \implies w_a = 2.35$)!
+:::
+
+---
+
+## 3. Causal `Encode → Process → Decode` (`EPD`) Architecture
+
+Multi-scale graph architectures such as *Graph Networks* (Battaglia et al., 2018) and *GraphCast* (Lam et al., 2023) organize relational modeling into **Encode $\to$ Process $\to$ Decode**. Adapting that blueprint as a linear econometric **Causal `EPD`** estimator for confounded cross-sections separates three distinct jobs:
+
+1. **Stage 1 — `Encoder` (Cross-Fitted Confounder Residualization):**
+   Strip observed macro and cohort confounders $W_t$ from both outcomes and transformed actions via $K$-fold cross-fitting ([Note #09](../09-graphical-causal-ml-colliders-mediators/index.qmd)):
+   $$
+   \widetilde{Y}_{i,t} = Y_{i,t} - \widehat{\mathbb{E}}^{(-f(t))}[Y_{i,t} \mid W_t], \qquad \widetilde{H}_{j,t} = H_{j,t} - \widehat{\mathbb{E}}^{(-f(t))}[H_{j,t} \mid W_t]
+   $$
+2. **Stage 2 — `Processor` (Sparse 1-Hop Directed Spillover Estimation):**
+   Unrestricted dense $P \times P$ regression estimates $P^2$ parameters, injecting substantial finite-sample variance into column sums $\hat{w}_k$. Restricting incoming regressors for each target $i$ to a sparse 1-hop neighborhood $\mathcal{N}_i$ (either prespecified from domain topology or screened via residual $t$-statistics / partial correlations; [Note #07](../07-causal-graphs-noisy-cross-sections/index.qmd)) estimates $\widetilde{Y}_{i,t} = \sum_{j \in \mathcal{N}_i} A_{ij}\widetilde{H}_{j,t} + \tilde{\varepsilon}_{i,t}$ cleanly via centered OLS.
+3. **Stage 3 — `Decoder` (Additive Net-Multiplier Aggregation $\to$ KKT Solver):**
+   Decode estimated own-response and signed off-diagonal spillover matrices into net column multipliers $\hat{w}_k = \sum_{i : k \in \mathcal{N}_i} \hat{A}_{ik}$ and solve the KKT water-filling allocation.
+
+**Identification assumptions:** Causal validity of $\hat{A}_{ij}$ requires conditional exogeneity of $\mathbf{T}_t$ given observed $W_t$ (no unmeasured node-level demand shocks driving $T_{i,t}$), non-degenerate independent residual action variation ($\operatorname{Cov}(\widetilde{\mathbf{H}}_t) \succ 0$), absence of unmodeled temporal carryover, and correct inclusion of active spillover edges in $\mathcal{N}_i$.
+
+---
+
+## 4. Interactive Lab: Network Budget Allocation Under Halo & Cannibalization {#lab-epd-network}
+
+Explore a 6-node synthetic network (`Nodes 1–2`: **Halo Anchors**; `Nodes 3–4`: **Complement Partners**; `Nodes 5–6`: **Substitutes**) under budget $B = 18$ ($T = 200$ periods, 5-fold cross-fitted Stage 1 in browser). Vary **Outgoing Halo**, **Cannibalization Drag**, and **Macro Confounding** to compare five policies live:
+
+::: {.ojs-panel}
+::: {.ojs-panel-title}
+Interactive Lab · Siloed Model vs. Dense Regression vs. Causal Encode–Process–Decode (Synthetic)
+:::
+
+```{ojs}
+//| echo: false
+viewof haloGamma = Inputs.range([0.00, 1.10], {
+  value: 0.70,
+  step: 0.01,
+  label: "Anchor outgoing complement halo scale (γ⁺)"
+})
+
+viewof cannibGamma = Inputs.range([0.00, 1.05], {
+  value: 0.68,
+  step: 0.01,
+  label: "Substitute cannibalization scale (γ⁻)"
+})
+
+viewof macroConf = Inputs.range([0.00, 2.00], {
+  value: 1.30,
+  step: 0.05,
+  label: "Common macro wave confounding (σ_M)"
+})
+```
+
+```{ojs}
+//| echo: false
+epdSim = {
+  function mulberry32(seed) {
+    return function() {
+      let t = (seed += 0x6D2B79F5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rng = mulberry32(202610);
+  function randn() {
+    const u1 = Math.max(rng(), 1e-12);
+    const u2 = rng();
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  }
+  function randExp(scale) {
+    return -scale * Math.log(Math.max(rng(), 1e-12));
+  }
+
+  // Linear / Ridge solver (X'X + lam*D)^(-1) X'Y; leaves intercept column 0 unpenalized when hasIntercept=true
+  function fitLinear(X, Y, lam = 0.0, hasIntercept = false) {
+    const n = X.length, p = X[0].length, q = Y[0].length;
+    const XtX = Array.from({ length: p }, (_, a) =>
+      Array.from({ length: p }, (__, b) => (a === b && !(hasIntercept && a === 0) ? lam : 0.0))
+    );
+    const XtY = Array.from({ length: p }, () => Array(q).fill(0.0));
+    for (let t = 0; t < n; t++) {
+      for (let a = 0; a < p; a++) {
+        for (let b = 0; b < p; b++) XtX[a][b] += X[t][a] * X[t][b];
+        for (let c = 0; c < q; c++) XtY[a][c] += X[t][a] * Y[t][c];
+      }
+    }
+    const aug = XtX.map((row, a) => [...row, ...XtY[a]]);
+    for (let col = 0; col < p; col++) {
+      let piv = col;
+      for (let r = col + 1; r < p; r++) {
+        if (Math.abs(aug[r][col]) > Math.abs(aug[piv][col])) piv = r;
+      }
+      [aug[col], aug[piv]] = [aug[piv], aug[col]];
+      const div = Math.abs(aug[col][col]) < 1e-12 ? 1e-12 : aug[col][col];
+      for (let j = col; j < p + q; j++) aug[col][j] /= div;
+      for (let r = 0; r < p; r++) {
+        if (r !== col) {
+          const f = aug[r][col];
+          for (let j = col; j < p + q; j++) aug[r][j] -= f * aug[col][j];
+        }
+      }
+    }
+    return aug.map(row => row.slice(p)); // shape (p_features, q_targets)
+  }
+
+  // Scale-invariant KKT water-filling solver; returns all zeros when max(weights) <= 0 or budget == 0
+  function solveWaterfill(weights, budget = 18.0) {
+    const w = weights.map(v => Math.max(0, v));
+    const peak = Math.max(0, ...w);
+    if (budget <= 0 || peak <= 0) return w.map(() => 0);
+    const u = w.map(v => v / peak);
+    let lo = 0.0, hi = 1.0;
+    for (let it = 0; it < 80; it++) {
+      const mid = 0.5 * (lo + hi);
+      const spent = u.reduce((s, v) => s + Math.max(0, v / mid - 1.0), 0);
+      if (spent > budget) lo = mid; else hi = mid;
+    }
+    return u.map(v => Math.max(0, v / hi - 1.0));
+  }
+
+  const P = 6;
+  const budget = 18.0;
+  const alphaOwn = [0.95, 0.90, 1.05, 1.00, 1.55, 1.50];
+  const TotalB = Array.from({ length: P }, (_, i) =>
+    Array.from({ length: P }, (__, j) => (i === j ? alphaOwn[i] : 0.0))
+  );
+  TotalB[2][0] = haloGamma * 1.07; TotalB[3][0] = haloGamma * 0.93;
+  TotalB[2][1] = haloGamma * 0.86; TotalB[3][1] = haloGamma * 1.00;
+  TotalB[4][5] = -cannibGamma * 1.10; TotalB[2][5] = -cannibGamma * 0.81;
+  TotalB[5][4] = -cannibGamma * 1.18; TotalB[3][4] = -cannibGamma * 0.81;
+
+  const trueNetAlpha = Array.from({ length: P }, (_, j) =>
+    TotalB.reduce((s, row) => s + row[j], 0)
+  );
+
+  const T_per = 200;
+  const cohortId = [0, 0, 0, 1, 1, 1];
+  const macroLoadY = [1.2, 1.1, 1.3, 1.2, 1.5, 1.5];
+  const X_conf = [], H_tr = [], Y_tr = [];
+
+  for (let t = 0; t < T_per; t++) {
+    const mWave = randn() * macroConf;
+    const g0 = randn() * 0.8, g1 = randn() * 0.8;
+    const cg = [g0, g1];
+    X_conf.push([1.0, mWave, g0, g1]);
+
+    const hRow = [];
+    for (let j = 0; j < P; j++) {
+      const spend = Math.max(0.05, 1.1 + 0.65 * Math.max(mWave, -1.2) + 0.45 * cg[cohortId[j]] + randExp(1.1));
+      hRow.push(Math.log1p(spend));
+    }
+    H_tr.push(hRow);
+
+    const yRow = [];
+    for (let i = 0; i < P; i++) {
+      let sig = mWave * macroLoadY[i] + 0.9 * cg[cohortId[i]] + randn() * 0.60;
+      for (let j = 0; j < P; j++) sig += TotalB[i][j] * hRow[j];
+      yRow.push(sig);
+    }
+    Y_tr.push(yRow);
+  }
+
+  // Stage 1 Encoder: 5-fold cross-fitted residualization + centering
+  const nFolds = 5;
+  const foldSize = T_per / nFolds;
+  const H_res = Array.from({ length: T_per }, () => Array(P).fill(0));
+  const Y_res = Array.from({ length: T_per }, () => Array(P).fill(0));
+  for (let f = 0; f < nFolds; f++) {
+    const vaStart = f * foldSize, vaEnd = (f + 1) * foldSize;
+    const Xf = [], Hf = [], Yf = [];
+    for (let t = 0; t < T_per; t++) {
+      if (t < vaStart || t >= vaEnd) { Xf.push(X_conf[t]); Hf.push(H_tr[t]); Yf.push(Y_tr[t]); }
+    }
+    const bH = fitLinear(Xf, Hf, 1e-6, true);
+    const bY = fitLinear(Xf, Yf, 1e-6, true);
+    for (let t = vaStart; t < vaEnd; t++) {
+      for (let j = 0; j < P; j++) {
+        H_res[t][j] = H_tr[t][j] - X_conf[t].reduce((s, xk, k) => s + xk * bH[k][j], 0);
+        Y_res[t][j] = Y_tr[t][j] - X_conf[t].reduce((s, xk, k) => s + xk * bY[k][j], 0);
+      }
+    }
+  }
+  for (let j = 0; j < P; j++) {
+    const mH = H_res.reduce((s, r) => s + r[j], 0) / T_per;
+    const mY = Y_res.reduce((s, r) => s + r[j], 0) / T_per;
+    for (let t = 0; t < T_per; t++) { H_res[t][j] -= mH; Y_res[t][j] -= mY; }
+  }
+
+  // 1. Siloed Model (no interference)
+  const siloAlpha = Array.from({ length: P }, (_, i) => {
+    let num = 0, den = 0;
+    for (let t = 0; t < T_per; t++) { num += H_res[t][i] * Y_res[t][i]; den += H_res[t][i] ** 2; }
+    return num / Math.max(1e-9, den);
+  });
+
+  // 2. Unadjusted Dense Network Regression (unpenalized intercept, Ridge=1.0 on slopes)
+  const H_with_int = H_tr.map(r => [1.0, ...r]);
+  const denseCoefSrcTgt = fitLinear(H_with_int, Y_tr, 1.0, true).slice(1);
+  const unadjDenseNet = denseCoefSrcTgt.map(row => row.reduce((s, v) => s + v, 0));
+
+  // 3. Orthogonalized Dense OLS
+  const orthDenseSrcTgt = fitLinear(H_res, Y_res, 1e-6, false);
+  const orthDenseNet = orthDenseSrcTgt.map(row => row.reduce((s, v) => s + v, 0));
+
+  // 4. Causal EPD (Prespecified Sparse 1-Hop Mesh, OLS)
+  const adjMask = [
+    [true, false, false, false, false, false],
+    [false, true, false, false, false, false],
+    [true, true, true, false, false, true],
+    [true, true, false, true, true, false],
+    [false, false, false, false, true, true],
+    [false, false, false, false, true, true]
+  ];
+  const epdB = Array.from({ length: P }, () => Array(P).fill(0));
+  for (let i = 0; i < P; i++) {
+    const nbrs = [];
+    for (let j = 0; j < P; j++) if (adjMask[i][j]) nbrs.push(j);
+    const H_sub = H_res.map(r => nbrs.map(j => r[j]));
+    const Y_sub = Y_res.map(r => [r[i]]);
+    const wSub = fitLinear(H_sub, Y_sub, 1e-6, false);
+    nbrs.forEach((j, idx) => { epdB[i][j] = wSub[idx][0]; });
+  }
+  const epdNetAlpha = Array.from({ length: P }, (_, j) =>
+    epdB.reduce((s, row) => s + row[j], 0)
+  );
+
+  function evalPolicy(label, alloc) {
+    const lift = alloc.reduce((s, tk, k) => s + trueNetAlpha[k] * Math.log1p(tk), 0);
+    const spent = alloc.reduce((s, tk) => s + tk, 0);
+    const anchorShare = (alloc[0] + alloc[1]) / budget;
+    const partnerShare = (alloc[2] + alloc[3]) / budget;
+    const cannibShare = (alloc[4] + alloc[5]) / budget;
+    const unspentShare = Math.max(0, 1.0 - spent / budget);
+    return { label, lift, anchorShare, partnerShare, cannibShare, unspentShare };
+  }
+
+  const policies = [
+    evalPolicy("1. Siloed Model (SUTVA)", solveWaterfill(siloAlpha, budget)),
+    evalPolicy("2. Equal-Weight (1/P)", Array(P).fill(budget / P)),
+    evalPolicy("3. Unadjusted Dense Reg.", solveWaterfill(unadjDenseNet, budget)),
+    evalPolicy("4. Orthog. Dense OLS", solveWaterfill(orthDenseNet, budget)),
+    evalPolicy("5. Causal EPD (Sparse)", solveWaterfill(epdNetAlpha, budget)),
+    evalPolicy("6. True Oracle Optimum", solveWaterfill(trueNetAlpha, budget))
+  ];
+
+  const roleBars = [];
+  for (const p of policies) {
+    roleBars.push({ policy: p.label, role: "Halo Anchors (1–2)", share: p.anchorShare });
+    roleBars.push({ policy: p.label, role: "Complements (3–4)", share: p.partnerShare });
+    roleBars.push({ policy: p.label, role: "Substitutes (5–6)", share: p.cannibShare });
+    if (p.unspentShare > 0.001) {
+      roleBars.push({ policy: p.label, role: "Unspent Reserve", share: p.unspentShare });
+    }
+  }
+
+  const minLift = Math.min(0, ...policies.map(p => p.lift)) - 1.2;
+  const maxLift = Math.max(1.0, ...policies.map(p => p.lift)) + 2.2;
+
+  return {
+    policies,
+    roleBars,
+    silo: policies[0],
+    unadj: policies[2],
+    epd: policies[4],
+    oracle: policies[5],
+    xDom: [minLift, maxLift]
+  };
+}
+```
+
+```{ojs}
+//| echo: false
+html`
+<div style="margin: 0.3rem 0 0.85rem 0; overflow-x: auto;">
+  <svg viewBox="0 0 690 132" role="img" aria-labelledby="epd-svg-title epd-svg-desc" style="width: 100%; min-width: 580px; max-width: 690px; height: auto; font-family: Inter, sans-serif;">
+    <title id="epd-svg-title">Three-stage Causal Encode–Process–Decode network allocation architecture</title>
+    <desc id="epd-svg-desc">Stage 1 cross-fits and strips common macro and cohort confounders; Stage 2 estimates directed 1-hop complement and substitute spillovers on a sparse graph; Stage 3 aggregates outgoing net multipliers and solves KKT water-filling.</desc>
+    <defs>
+      <marker id="epd-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--lab-good)"/>
+      </marker>
+    </defs>
+
+    <rect x="10" y="14" width="198" height="104" rx="8" fill="var(--lab-bg)" stroke="var(--lab-good)" stroke-width="1.8"/>
+    <text x="109" y="36" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lab-good)">1. ENCODER (CROSS-FIT)</text>
+    <text x="109" y="57" text-anchor="middle" font-size="11" fill="currentColor">Strip Macro Wave M<tspan baseline-shift="sub" font-size="8.5">t</tspan></text>
+    <text x="109" y="75" text-anchor="middle" font-size="11" fill="currentColor">&amp; Cohort Shocks G<tspan baseline-shift="sub" font-size="8.5">c,t</tspan></text>
+    <text x="109" y="98" text-anchor="middle" font-size="10.5" fill="var(--lab-muted)">Residuals (Ỹ<tspan baseline-shift="sub" font-size="8">i,t</tspan>, H̃<tspan baseline-shift="sub" font-size="8">j,t</tspan>)</text>
+
+    <line x1="210" y1="66" x2="239" y2="66" stroke="var(--lab-good)" stroke-width="2" marker-end="url(#epd-arr)"/>
+
+    <rect x="243" y="14" width="204" height="104" rx="8" fill="var(--lab-bg)" stroke="var(--lab-good)" stroke-width="1.8"/>
+    <text x="345" y="36" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lab-good)">2. PROCESSOR (1-HOP GRAPH)</text>
+    <text x="345" y="57" text-anchor="middle" font-size="11" fill="currentColor">+ Complement Halo (Γ⁺)</text>
+    <text x="345" y="75" text-anchor="middle" font-size="11" fill="var(--lab-bad)">− Substitute Drag (Γ⁻)</text>
+    <text x="345" y="98" text-anchor="middle" font-size="10.5" fill="var(--lab-muted)">Prespecified / Screened Support</text>
+
+    <line x1="449" y1="66" x2="478" y2="66" stroke="var(--lab-good)" stroke-width="2" marker-end="url(#epd-arr)"/>
+
+    <rect x="482" y="14" width="198" height="104" rx="8" fill="var(--lab-bg)" stroke="var(--lab-good)" stroke-width="1.8"/>
+    <text x="581" y="36" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lab-good)">3. DECODER &amp; KKT SOLVER</text>
+    <text x="581" y="57" text-anchor="middle" font-size="11" fill="currentColor">w<tspan baseline-shift="sub" font-size="8.5">k</tspan> = α<tspan baseline-shift="sub" font-size="8.5">k</tspan> + Halo − Cannib</text>
+    <text x="581" y="75" text-anchor="middle" font-size="11" fill="currentColor">T<tspan baseline-shift="sub" font-size="8.5">k</tspan>* = max(0, w<tspan baseline-shift="sub" font-size="8.5">k</tspan>/λ − 1)</text>
+    <text x="581" y="98" text-anchor="middle" font-size="10.5" fill="var(--lab-muted)">Additive Channel Attribution</text>
+  </svg>
+</div>
+
+<div class="kpi-strip">
+  <div class="kpi-box">
+    <div class="kpi-label">Siloed Model Net Lift</div>
+    <div class="kpi-value" style="color: var(--lab-bad);">${epdSim.silo.lift.toFixed(2)}</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Unadjusted Dense Reg. Lift</div>
+    <div class="kpi-value" style="color: var(--lab-warn);">${epdSim.unadj.lift.toFixed(2)}</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Causal EPD Net Lift</div>
+    <div class="kpi-value" style="color: var(--lab-good);">
+      ${epdSim.epd.lift.toFixed(2)} (${epdSim.oracle.lift > 1e-6 ? `${((epdSim.epd.lift / epdSim.oracle.lift) * 100).toFixed(1)}% of Oracle` : "N/A"})
+    </div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-label">Substitute Share (Silo → EPD)</div>
+    <div class="kpi-value" style="color: var(--lab-good);">
+      ${(epdSim.silo.cannibShare * 100).toFixed(0)}% → ${(epdSim.epd.cannibShare * 100).toFixed(0)}%
+    </div>
+  </div>
+</div>
+`
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 220,
+  marginLeft: 175,
+  marginRight: 48,
+  marginTop: 16,
+  style: { background: "transparent", fontSize: "12px" },
+  x: { label: "Realized true net ecosystem lift (own + halo − cannibalization)", grid: true, domain: epdSim.xDom },
+  y: { label: null, domain: epdSim.policies.map(p => p.label) },
+  marks: [
+    Plot.ruleX([0], { stroke: "currentColor", strokeOpacity: 0.35 }),
+    Plot.barX(epdSim.policies, {
+      y: "label",
+      x: "lift",
+      fill: d => d.label.startsWith("5.") || d.label.startsWith("6.") ? "#1F7A6E" : (d.label.startsWith("1.") ? "#C94A4A" : "#B7791F"),
+      fillOpacity: 0.88,
+      insetVertical: 4
+    }),
+    Plot.text(epdSim.policies.filter(d => d.lift >= 0), {
+      y: "label",
+      x: "lift",
+      dx: 6,
+      text: d => d.lift.toFixed(2),
+      textAnchor: "start",
+      fontSize: 11,
+      fill: "currentColor"
+    }),
+    Plot.text(epdSim.policies.filter(d => d.lift < 0), {
+      y: "label",
+      x: "lift",
+      dx: -6,
+      text: d => d.lift.toFixed(2),
+      textAnchor: "end",
+      fontSize: 11,
+      fill: "currentColor"
+    })
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 205,
+  marginLeft: 175,
+  marginRight: 20,
+  marginTop: 14,
+  style: { background: "transparent", fontSize: "12px" },
+  x: { label: "Share of budget B allocated", tickFormat: d => `${Math.round(d * 100)}%`, domain: [0, 1] },
+  y: { label: null, domain: epdSim.policies.map(p => p.label) },
+  color: {
+    legend: true,
+    domain: ["Halo Anchors (1–2)", "Complements (3–4)", "Substitutes (5–6)", "Unspent Reserve"],
+    range: ["#1F7A6E", "#2B6CB0", "#C94A4A", "#7D8590"]
+  },
+  marks: [
+    Plot.barX(epdSim.roleBars, Plot.stackX({
+      y: "policy",
+      x: "share",
+      fill: "role",
+      title: d => `${d.role}: ${(d.share * 100).toFixed(1)}%`,
+      insetVertical: 4
+    }))
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+html`<p style="font-size: 0.88rem; color: var(--lab-muted); margin: 0.6rem 0 0 0;">
+  <em>At current slider settings: <strong>Siloed Model</strong> assigns <strong>${(epdSim.silo.cannibShare * 100).toFixed(1)}%</strong> of budget to substitutes and <strong>${(epdSim.silo.anchorShare * 100).toFixed(1)}%</strong> to anchors (net lift ${epdSim.silo.lift.toFixed(2)}), whereas <strong>Causal EPD</strong> assigns <strong>${(epdSim.epd.cannibShare * 100).toFixed(1)}%</strong> to substitutes and <strong>${(epdSim.epd.anchorShare * 100).toFixed(1)}%</strong> to anchors (net lift ${epdSim.epd.lift.toFixed(2)}).</em>
+</p>`
+```
+:::
+
+---
+
+## 5. Reproducible 200-Seed Monte Carlo Ablation in Python
+
+To separate the contribution of **Stage-1 confounder orthogonalization** from **Stage-2 graph sparsity**—without relying on a single lucky random seed or assuming oracle graph knowledge—the script below evaluates **seven policies across 200 Monte Carlo replications** ($T = 160$ periods per trial, including both **data-learned $t$-screened sparse support** and **prespecified domain support**):
+
+```python
+import numpy as np
+from sklearn.linear_model import LinearRegression, Ridge
+from sklearn.model_selection import KFold
+
+
+def solve_waterfill(net_weights: np.ndarray, budget: float = 18.0) -> np.ndarray:
+    """Scale-invariant KKT water-filling solver; returns zeros if max(w) <= 0."""
+    w = np.maximum(np.asarray(net_weights, dtype=float), 0.0)
+    peak = float(w.max()) if len(w) else 0.0
+    if budget <= 0.0 or peak <= 0.0:
+        return np.zeros_like(w)
+    u = w / peak
+    lo, hi = 0.0, 1.0
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        if np.maximum(0.0, u / mid - 1.0).sum() > budget:
+            lo = mid
+        else:
+            hi = mid
+    return np.maximum(0.0, u / hi - 1.0)
+
+
+def run_trial(seed: int, T_per: int = 160) -> dict[str, tuple[float, float, float]]:
+    rng = np.random.default_rng(seed)
+    P = 6
+    alpha_own = np.array([0.95, 0.90, 1.05, 1.00, 1.55, 1.50])
+    Gamma_true = np.zeros((P, P))
+    Gamma_true[2, 0], Gamma_true[3, 0] = 0.75, 0.65  # Anchor 0 -> Complements 2, 3
+    Gamma_true[2, 1], Gamma_true[3, 1] = 0.60, 0.70  # Anchor 1 -> Complements 2, 3
+    Gamma_true[4, 5], Gamma_true[2, 5] = -0.75, -0.55  # Substitute 5 -> 4, 2
+    Gamma_true[5, 4], Gamma_true[3, 4] = -0.80, -0.55  # Substitute 4 -> 5, 3
+    Total_B = alpha_own * np.eye(P) + Gamma_true
+    true_net = Total_B.sum(axis=0)  # [2.35, 2.20, 1.05, 1.00, 0.20, 0.20]
+
+    macro_wave = rng.normal(0, 1.3, size=T_per)
+    cohort_g = rng.normal(0, 0.8, size=(T_per, 2))
+    cohort_id = np.array([0, 0, 0, 1, 1, 1])
+    macro_load_y = np.array([1.2, 1.1, 1.3, 1.2, 1.5, 1.5])
+
+    T_hist = np.maximum(
+        0.05,
+        1.1
+        + 0.65 * np.outer(np.maximum(macro_wave, -1.2), np.ones(P))
+        + 0.45 * cohort_g[:, cohort_id]
+        + rng.exponential(scale=1.1, size=(T_per, P)),
+    )
+    H_tr = np.log1p(T_hist)
+    Y_tr = (
+        np.outer(macro_wave, macro_load_y)
+        + 0.9 * cohort_g[:, cohort_id]
+        + H_tr @ Total_B.T
+        + rng.normal(0, 0.65, size=(T_per, P))
+    )
+
+    # Stage 1 ENCODER: 5-fold cross-fitted joint macro + cohort residualization
+    W_conf = np.column_stack([macro_wave, cohort_g])
+    H_res, Y_res = np.zeros_like(H_tr), np.zeros_like(Y_tr)
+    for f_tr, f_va in KFold(n_splits=5, shuffle=False).split(W_conf):
+        mh = LinearRegression().fit(W_conf[f_tr], H_tr[f_tr])
+        my = LinearRegression().fit(W_conf[f_tr], Y_tr[f_tr])
+        H_res[f_va] = H_tr[f_va] - mh.predict(W_conf[f_va])
+        Y_res[f_va] = Y_tr[f_va] - my.predict(W_conf[f_va])
+
+    H_res -= H_res.mean(axis=0, keepdims=True)
+    Y_res -= Y_res.mean(axis=0, keepdims=True)
+
+    # Policies 1-3: Siloed, Unadjusted Dense, and Orthogonalized Dense OLS
+    silo_w = np.array([(H_res[:, i] @ Y_res[:, i]) / (H_res[:, i] @ H_res[:, i]) for i in range(P)])
+    unadj_dense_w = Ridge(alpha=1.0).fit(H_tr, Y_tr).coef_.sum(axis=0)
+    ols_full = LinearRegression(fit_intercept=False).fit(H_res, Y_res).coef_
+    orth_dense_w = ols_full.sum(axis=0)
+
+    # Policy 5: Causal EPD with Data-Learned Sparse Mesh (|t| >= 1.96, zero oracle knowledge!)
+    err = Y_res - H_res @ ols_full.T
+    s2 = (err ** 2).sum(axis=0) / (T_per - P)
+    se_mat = np.sqrt(np.outer(s2, np.diag(np.linalg.inv(H_res.T @ H_res))))
+    adj_learned = (np.eye(P) > 0) | (np.abs(ols_full / se_mat) >= 1.96)
+    epd_learn_B = np.zeros((P, P))
+    for i in range(P):
+        nbrs = np.where(adj_learned[i])[0]
+        epd_learn_B[i, nbrs] = LinearRegression(fit_intercept=False).fit(H_res[:, nbrs], Y_res[:, i]).coef_
+
+    # Policy 6: Causal EPD with Prespecified Domain 1-Hop Mesh
+    adj_known = (np.eye(P) > 0) | (np.abs(Gamma_true) > 0)
+    epd_known_B = np.zeros((P, P))
+    for i in range(P):
+        nbrs = np.where(adj_known[i])[0]
+        epd_known_B[i, nbrs] = LinearRegression(fit_intercept=False).fit(H_res[:, nbrs], Y_res[:, i]).coef_
+
+    policies = {
+        "1. Siloed Model (No Interference)": solve_waterfill(silo_w),
+        "2. Equal-Weight 1/P": np.full(P, 3.0),
+        "3. Unadjusted Dense Regression": solve_waterfill(unadj_dense_w),
+        "4. Orthogonalized Dense OLS": solve_waterfill(orth_dense_w),
+        "5. Causal EPD (Learned Sparse Mesh)": solve_waterfill(epd_learn_B.sum(axis=0)),
+        "6. Causal EPD (Prespecified Mesh)": solve_waterfill(epd_known_B.sum(axis=0)),
+        "7. True Oracle Optimum": solve_waterfill(true_net),
+    }
+    return {
+        k: (float(true_net @ np.log1p(al)), float(al[:2].sum() / 18.0), float(al[4:].sum() / 18.0))
+        for k, al in policies.items()
+    }
+
+
+mc = [run_trial(1000 + s) for s in range(200)]
+for name in mc[0]:
+    lifts = [m[name][0] for m in mc]
+    anch = [m[name][1] for m in mc]
+    sub = [m[name][2] for m in mc]
+    print(f"{name:36s} | Lift = {np.mean(lifts):6.3f} ± {np.std(lifts):.3f} | Anchor% = {np.mean(anch):5.1%} | Sub% = {np.mean(sub):5.1%}")
+```
+
+Verified 200-seed Monte Carlo output (`NumPy 2.0.2`, `scikit-learn 1.9.1`, `Budget B = 18.0`, oracle shadow threshold $\lambda^* = 0.30$):
+
+| Allocation Policy | 200-Seed Mean Net Lift ± SD | Mean Anchor Share | Mean Substitute Share | Structural Diagnosis |
+|---|---:|---:|---:|---|
+| **1. Siloed Model (`SUTVA`)** | **`8.458 ± 0.460`** | `23.9%` | **`46.2%`** | **Trails `1/P`!** Optimizes own $\alpha_k$ (`1.55`) instead of net $w_k$ (`0.20 < \lambda^*`) |
+| **2. Equal-Weight `1/P`** | `9.704 ± 0.000` | `33.3%` | `33.3%` | Zero-model uniform benchmark |
+| **3. Unadjusted Dense Regression** | `10.152 ± 0.365` | `40.5%` | `27.2%` | Common macro/cohort waves bias off-diagonal spillovers upward |
+| **4. Orthogonalized Dense OLS** | `11.386 ± 0.314` | `70.4%` | `4.1%` | Stage-1 orthogonalization adds `+1.234` lift, but $P^2$ dense edges inflate variance |
+| **5. Causal `EPD` (Learned Sparse Mesh)** | **`11.515 ± 0.225`** | **`70.2%`** | **`3.6%`** | **`98.1%` of Oracle** with zero prior graph mask (`28%` lower SD than dense OLS) |
+| **6. Causal `EPD` (Prespecified Mesh)** | **`11.613 ± 0.130`** | **`71.0%`** | **`2.5%`** | **`98.9%` of Oracle** (`59%` lower SD than dense OLS; `+37.3%` over Siloed) |
+| **7. True Oracle Optimum** | `11.740 ± 0.000` | `73.1%` | `0.0%` | Exact full-information ceiling ($T^* = [6.83, 6.33, 2.50, 2.33, 0, 0]$) |
+
+---
+
+## 6. Four Deployment Considerations for Networked Decision Pipelines
+
+1. **Stabilize empirical graph support across horizons.**
+   When data-driven partial correlations ([Note #07](../07-causal-graphs-noisy-cross-sections/index.qmd)) supplement domain-defined relationship graphs, short-window edge sets can churn across periods; requiring multi-window persistence reduces spurious edge turnover.
+2. **Keep message passing shallow and signed rather than deep and unconstrained.**
+   Deep multi-layer graph convolutions are prone to representation over-smoothing (Oono & Suzuki, 2020), pulling node embeddings toward cohort means. In low-SNR observational panels, 1-hop signed channels ($\Gamma^+$ vs. $\Gamma^-$) keep spillover attribution auditable.
+3. **Evaluate network externalities before restricting the feasible candidate set.**
+   In two-stage pipelines that screen a broad candidate pool down to a small shortlist before budget optimization, screening solely on standalone own-slope $\hat{\alpha}_k$ can discard moderate-own-slope anchor nodes whose primary value lies in outgoing halo.
+4. **Validate observational spillover matrices with cluster or holdout experiments.**
+   Whenever peer actions $T_j$ and $T_i$ co-move historically or unobserved node-level shocks exist, calibrate observational spillover estimates against cluster-randomized or switchback designs (Hudgens & Halloran, 2008; Aronow & Samii, 2017) before automating large budget shifts.
+
+::: {.column-margin}
+See [Research Graveyard #10](../../graveyard.qmd#graveyard-10) for the summary failure mode on `SUTVA`-siloed budget solvers under substitute displacement.
+:::
+
+## References
+
+- Aronow, P. M., & Samii, C. (2017). *Estimating Average Causal Effects Under General Interference, with Application to a Social Network Experiment*. Annals of Applied Statistics.
+- Battaglia, P. W., Hamrick, J. B., Bapst, V., et al. (2018). *Relational Inductive Biases, Deep Learning, and Graph Networks*. arXiv:1806.01261.
+- Hudgens, M. G., & Halloran, M. E. (2008). *Toward Causal Inference With Interference*. JASA.
+- Lam, R., Sanchez-Gonzalez, A., Willson, M., et al. (2023). *Learning Skillful Medium-Range Global Weather Forecasting (`GraphCast`)*. Science.
+- Manski, C. F. (2013). *Identification of Treatment Response with Social Interactions*. The Econometrics Journal.
+- Oono, K., & Suzuki, T. (2020). *Graph Neural Networks Exponentially Lose Expressive Power for Node Classification*. ICLR.
+- Rubin, D. B. (1980). *Comment on "Randomization Analysis of Experimental Data: The Fisher Randomization Test" by D. Basu*. JASA, 75(371), 591–593.

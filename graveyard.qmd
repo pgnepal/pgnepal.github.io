@@ -104,3 +104,14 @@ In applied machine learning and quantitative research, **knowing what fails—an
 
 **Governance rule:** Govern decision-model feature sets via an explicit **Directed Acyclic Graph (`DAG`)** (Cinelli, Forney & Pearl, 2022)—restricting controls to back-door-admissible pre-treatment confounders *before* applying Neyman-orthogonal `DML` or multi-objective optimization. *(Proof & interactive SVG DAG lab: [Note #09](research/09-graphical-causal-ml-colliders-mediators/index.qmd).)*
 :::
+
+::: {.graveyard-entry #graveyard-10}
+[NEGATIVE RESULT]{.lab-badge} [NETWORK INTERFERENCE]{.lab-badge}
+
+### 10. Siloed `SUTVA` Budget Optimizers & Unadjusted Dense Network Regression Under Spillover
+**Hypothesis:** Optimize multi-unit resource or media budgets by fitting independent node-level response curves ($Y_i = f_i(T_i, W_i)$)—or by fitting an unadjusted dense network regression directly on raw historical spend and outcomes.
+
+**Why it failed:** Across a 200-seed, 6-node synthetic benchmark, independent response models ignored outgoing externalities—allocating `46.2%` of budget to low-net-return substitute levers ($w_k = 0.20$ below the $\lambda^* = 0.30$ shadow threshold) and achieving `8.458 ± 0.460` net lift, below naive `1/P` equal weighting (`9.704`). Unadjusted dense network regression assigned `27.2%` to substitutes (`10.152 ± 0.365`) due to common macro/cohort wave confounding, whereas cross-fitted Causal `Encode–Process–Decode` achieved `11.515 ± 0.225` with data-learned sparse support and `11.613 ± 0.130` with prespecified domain support (`oracle = 11.740`).
+
+**Governance rule:** Strip common macro/cohort confounders via cross-fitted residualization first, estimate signed 1-hop complement and substitute spillovers on a sparse prespecified or experimentally validated support second, and optimize net ecosystem multipliers $w_k = \alpha_k + \text{Halo} - \text{Cannibalization}$ before restricting the feasible decision set. *(Derivation & interactive solver: [Note #10](research/10-encode-process-decode-causal-graphs/index.qmd).)*
+:::

@@ -98,6 +98,16 @@ Toggle confounders, mediators, and pre-outcome colliders on an interactive causa
 
 [Launch Causal DAG Lab →](research/09-graphical-causal-ml-colliders-mediators/index.qmd#lab-causal-dag)
 :::
+
+::: {.pillar-card}
+::: {.pillar-num}
+LAB 10 · CAUSAL GRAPH EPD
+:::
+### Network Halo vs. Cannibalization Solver
+Compare independent `SUTVA` response models, unadjusted dense network regression, and a residualized sparse `Encode–Process–Decode` KKT budget solver.
+
+[Launch EPD Network Lab →](research/10-encode-process-decode-causal-graphs/index.qmd#lab-epd-network)
+:::
 :::
 
 ## Open-Source Reference Packages

@@ -334,7 +334,12 @@ Plot.plot({
 })
 ```
 
-*Uncheck **M** and **C** above (keeping only **W** checked): holdout $R^2$ is `${(dagSim.specs[1].r2 * 100).toFixed(0)}%`, and the estimated treatment effect is **`+${dagSim.specs[1].theta.toFixed(2)}`** (right on true `+1.50`). Re-check **M** and **C**: holdout $R^2$ climbs to **`${(dagSim.specs[4].r2 * 100).toFixed(0)}%`**, while $\hat{\theta}$ reverses to **`${dagSim.specs[4].theta.toFixed(2)}`**—pushing an allocation solver in the opposite direction.*
+```{ojs}
+//| echo: false
+html`<p style="font-size: 0.88rem; color: var(--lab-muted); margin: 0.65rem 0 0 0;">
+  <em>At current slider settings: selecting only valid confounder <strong>W</strong> yields holdout R² = <strong>${(dagSim.specs[1].r2 * 100).toFixed(0)}%</strong> and estimated treatment effect <strong>+${dagSim.specs[1].theta.toFixed(2)}</strong> (true θ = +1.50). Including both <strong>M</strong> and <strong>C</strong> raises holdout R² to <strong>${(dagSim.specs[4].r2 * 100).toFixed(0)}%</strong> while shifting θ̂ to <strong>${dagSim.specs[4].theta >= 0 ? "+" : ""}${dagSim.specs[4].theta.toFixed(2)}</strong>.</em>
+</p>`
+```
 :::
 
 ---
