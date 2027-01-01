@@ -5,5 +5,7 @@
 __pycache__/
 *.pyc
 .venv/
+/drafts/
+/drafts_html/
 
 **/*.quarto_ipynb
