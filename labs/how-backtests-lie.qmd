@@ -6,6 +6,14 @@ date: "2026-12-31"
 categories: [Interactive Lab, Quantitative Research, Forensics]
 ---
 
+<div class="colab-bar">
+  <span><strong>Runnable Python Lab</strong> · Forensic assertions for inclusion bias, Day-0 lookahead, and exact MOO returns</span>
+  <span class="colab-bar-links">
+    <a href="https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_04_four_silent_ways_backtests_lie.ipynb" target="_blank" rel="noopener"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
+    <a href="https://github.com/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_04_four_silent_ways_backtests_lie.ipynb" target="_blank" rel="noopener">View .ipynb ↗</a>
+  </span>
+</div>
+
 Every curve below is **hypothetical and simulated from pure zero-mean Gaussian white noise** ($\mu = 0$, true out-of-sample Sharpe $= 0.00$). Toggle or drag the four controls to see how subtle selection, coverage, alignment, and friction omissions fabricate convincing backtest equity curves—and watch **Global-`K` Deflated Sharpe (`DSR`)** diagnose selection inflation.
 
 ::: {.ojs-panel}

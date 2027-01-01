@@ -7,6 +7,14 @@ categories: [Quantitative Research, Systems, Data Hygiene]
 description: "Why clean-looking pipelines fabricate performance—and four deterministic Python assertions that catch silent leakage before capital is at risk."
 ---
 
+<div class="colab-bar">
+  <span><strong>Runnable Python Lab</strong> · Pre-executed inclusion bias, Day-0 lookahead, and exact MOO audits</span>
+  <span class="colab-bar-links">
+    <a href="https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_04_four_silent_ways_backtests_lie.ipynb" target="_blank" rel="noopener"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
+    <a href="https://github.com/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_04_four_silent_ways_backtests_lie.ipynb" target="_blank" rel="noopener">View .ipynb ↗</a>
+  </span>
+</div>
+
 > **Note #04 · Summary.** Everyone checks for obvious `shift(-1)` typos. The backtest mirages that survive casual code review are subtler: **retrospective vendor inclusion bias** (where a feature has `0.000` correlation inside covered rows yet inflates backtest returns via non-random missingness), **Day-0 selection lookahead**, **partial-weight drift omissions in Next-Open (`MOO`) execution**, and **tight-stop friction taxes**. Here is how each artifact hides—and the deterministic assertions that catch them. *(All numerical outputs below are generated on synthetic benchmarks.)*
 
 ## 1. Lie #1: The Retrospective Vendor Inclusion Mirage

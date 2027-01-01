@@ -7,6 +7,14 @@ categories: [Applied ML, Uncertainty, Time Series]
 description: "Distribution-free uncertainty quantification when exchangeability fails: math, interactive browser simulation, and production Python implementation."
 ---
 
+<div class="colab-bar">
+  <span><strong>Runnable Python Lab</strong> · Pre-executed Split CQR + ACI wrappers &amp; regime-shift benchmark</span>
+  <span class="colab-bar-links">
+    <a href="https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_01_split_conformal_non_stationarity.ipynb" target="_blank" rel="noopener"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
+    <a href="https://github.com/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_01_split_conformal_non_stationarity.ipynb" target="_blank" rel="noopener">View .ipynb ↗</a>
+  </span>
+</div>
+
 > **Note #01 · Summary.** Standard machine learning models produce confident point predictions and fragile uncertainty estimates. Even well-tuned quantile models silently lose coverage when real-world variance or regimes shift. Combining **Split Conformalized Quantile Regression (`CQR`)** with **Adaptive Conformal Inference (`ACI`)** turns uncertainty calibration into a lightweight, distribution-free feedback loop that self-corrects online.
 
 ## 1. The Silent Failure of Textbook Prediction Intervals

@@ -6,6 +6,14 @@ date: "2026-12-31"
 categories: [Open Source, Python, Risk Engineering]
 ---
 
+<div class="colab-bar">
+  <span><strong>Runnable Python Lab</strong> · Execute the 5-gate stress-testing pipeline directly in Google Colab</span>
+  <span class="colab-bar-links">
+    <a href="https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_06_five_layer_stress_testing_framework.ipynb" target="_blank" rel="noopener"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
+    <a href="https://github.com/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_06_five_layer_stress_testing_framework.ipynb" target="_blank" rel="noopener">View .ipynb ↗</a>
+  </span>
+</div>
+
 `quant-eval-gates` is a clean, MIT-licensed Python package distilling the **non-proprietary statistical evaluation and data-forensics gates** covered in [Note #04](../research/04-four-silent-ways-backtests-lie/index.qmd) and [Note #06](../research/06-five-layer-stress-testing-framework/index.qmd). It contains zero trading strategies or signal logic—strictly general statistical verification utilities.
 
 ## Included Verification Gates

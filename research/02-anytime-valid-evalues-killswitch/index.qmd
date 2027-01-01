@@ -7,6 +7,14 @@ categories: [Applied ML, Fail-Closed Systems, Drift Detection]
 description: "Safe sequential monitoring for conformal coverage and live strategy decay: Ville's inequality, ARL-calibrated Page-CUSUM e-detectors, interactive browser lab, and pure-Python code."
 ---
 
+<div class="colab-bar">
+  <span><strong>Runnable Python Lab</strong> · Pre-executed Page-CUSUM e-detector kill-switch &amp; 1,000-path null calibration</span>
+  <span class="colab-bar-links">
+    <a href="https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_02_anytime_valid_evalues_killswitch.ipynb" target="_blank" rel="noopener"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
+    <a href="https://github.com/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_02_anytime_valid_evalues_killswitch.ipynb" target="_blank" rel="noopener">View .ipynb ↗</a>
+  </span>
+</div>
+
 > **Note #02 · Summary.** In [Note #01](../01-split-conformal-non-stationarity/index.qmd), we used Split `CQR` and `ACI` to keep prediction intervals calibrated under volatility shifts. That solves *online adaptation*—but leaves a harder governance question open: **how do you know in real time when a live model or trading system has genuinely broken, without triggering constant false alarms by peeking every day?** Fixed-sample $p$-values break under continuous monitoring (`20.1%` false alarms at a nominal `5%` cutoff over 250 days). **Betting e-processes** fix peeking via Ville's inequality (`4.2%` false alarms), yet decay toward zero during calm months and miss late regime breaks (`24.6%` detection power). Resetting the wealth floor via a **Page-CUSUM e-detector** calibrated by Average Run Length (`ARL`) recovers **`98.2%` detection power** at a matched `4.6%` annual false-alarm rate.
 
 ## 1. The Peeking Trap in Live Model Governance

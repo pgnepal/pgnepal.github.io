@@ -7,6 +7,14 @@ categories: [Quantitative Research, Systems, Risk Engineering]
 description: "A five-gate promotion architecture for empirical decision models, with an interactive Global-K Deflated Sharpe calculator and reference Python code."
 ---
 
+<div class="colab-bar">
+  <span><strong>Runnable Python Lab</strong> · Pre-executed 5-gate verification pipeline (Global-K DSR, Ex-Top-K, Block Bootstrap, WFC)</span>
+  <span class="colab-bar-links">
+    <a href="https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_06_five_layer_stress_testing_framework.ipynb" target="_blank" rel="noopener"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
+    <a href="https://github.com/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_06_five_layer_stress_testing_framework.ipynb" target="_blank" rel="noopener">View .ipynb ↗</a>
+  </span>
+</div>
+
 > **Note #06 · Summary.** Given enough feature combinations and parameter sweeps, modern compute can manufacture a `1.8` Sharpe ratio out of white noise. Durable systematic research treats every candidate model as *overfit until proven otherwise* across five orthogonal falsification gates: **Point-in-Time (`PIT`) data hygiene**, **Global-Trial Deflated Sharpe (`DSR`)**, **`Ex-Top-K` outlier stripping**, **Input-Noise Escalation & Moving-Block Bootstrapping**, and **Walk-Forward Parameter Correlation (`WFC`)**.
 
 ## 1. Why Single-Metric Evaluation Fails

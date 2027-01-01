@@ -7,6 +7,14 @@ categories: [Applied ML, Time Series, Methodology]
 description: "Analytical derivation, interactive exposure-bias curve, and reproducible scikit-learn benchmark comparing teacher forcing against out-of-fold and purged temporal chaining."
 ---
 
+<div class="colab-bar">
+  <span><strong>Runnable Python Lab</strong> · Pre-executed PurgedExpandingRegressorChain vs. teacher-forced RegressorChain</span>
+  <span class="colab-bar-links">
+    <a href="https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_05_teacher_forcing_denominator_trap.ipynb" target="_blank" rel="noopener"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
+    <a href="https://github.com/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_05_teacher_forcing_denominator_trap.ipynb" target="_blank" rel="noopener">View .ipynb ↗</a>
+  </span>
+</div>
+
 > **Note #05 · Summary.** Multi-horizon chaining—predicting early excursion $Y_1$ and feeding it forward to long-horizon outcome $Y_2$—is a clean way to decompose noisy trajectories. However, `sklearn.multioutput.RegressorChain` defaults to **`cv=None` (teacher forcing)**, training downstream stages on **exact ground-truth upstream targets**. When targets share a normalizing denominator $s_i$ (stop distance or volatility scale) that also appears in $X$, default teacher forcing induces a severe **train-test conditional distribution shift** that flips out-of-sample Rank-IC negative (`-0.133` vs. `+0.388` with `cv=5` OOF and `+0.366` with forward-only purged temporal chaining).
 
 ## 1. Teacher Forcing (`cv=None`) vs. Out-of-Fold Chaining

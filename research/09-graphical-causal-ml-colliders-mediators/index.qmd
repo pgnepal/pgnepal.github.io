@@ -7,6 +7,14 @@ categories: [Causal Inference, Applied ML, Statistical Learning]
 description: "Structural causal DAGs for ML feature engineering: analytical proof of collider bias, interactive SVG DAG simulator, domain audits across recommendations/LTV/MMM, and cross-fitted Double ML in Python."
 ---
 
+<div class="colab-bar">
+  <span><strong>Runnable Python Lab</strong> · Pre-executed closed-form collider R² mirage &amp; 5-spec Cross-Fitted DML benchmark</span>
+  <span class="colab-bar-links">
+    <a href="https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_09_graphical_causal_ml_colliders_mediators.ipynb" target="_blank" rel="noopener"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
+    <a href="https://github.com/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_09_graphical_causal_ml_colliders_mediators.ipynb" target="_blank" rel="noopener">View .ipynb ↗</a>
+  </span>
+</div>
+
 > **Note #09 · Summary.** In standard machine learning workflows, if adding candidate features lifts out-of-sample $R^2$ from `0.56` to `0.94` and every feature timestamp precedes the outcome $Y$, the model gets promoted. Whenever that model is used to **guide decisions or interventions**, however, blind $R^2$ maximization actively rewards **bad controls**: conditioning on a **post-treatment mediator** absorbs the indirect causal pathway (`80%` of total effect in our synthetic benchmark), conditioning on a **pre-outcome collider** erases `~94%` of the sample effect (`95.1%` in population), and combining both in a "kitchen-sink" model **reverses a `+1.500` positive causal effect to `-1.039 ± 0.096`** at peak `0.940` holdout $R^2$. Reliable decision models must filter features through an explicit **Directed Acyclic Graph (`DAG`)** *before* fitting flexible estimators like **Double/Debiased Machine Learning (`DML`)** or feeding slopes into multi-objective optimizers. *(All experiments below use synthetic data for methodological illustration; see [independent disclaimer](../../about.qmd).)*
 
 ## 1. The Predictive–Causal Paradox: Why Holdout $R^2$ Rewards Bad Controls

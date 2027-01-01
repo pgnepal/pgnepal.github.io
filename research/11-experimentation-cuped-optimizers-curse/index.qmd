@@ -7,6 +7,14 @@ categories: [Experimentation, Causal Inference, Optimization]
 description: "End-to-end math, interactive browser simulator, and Python benchmarks connecting cross-fitted ML-CUPED (MLRATE/CUPAC) to DerSimonian–Laird Empirical-Bayes budget allocation."
 ---
 
+<div class="colab-bar">
+  <span><strong>Runnable Python Lab</strong> · Pre-executed Cross-Fitted ML-CUPED &amp; DerSimonian–Laird Empirical-Bayes solver</span>
+  <span class="colab-bar-links">
+    <a href="https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_11_experimentation_cuped_optimizers_curse.ipynb" target="_blank" rel="noopener"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
+    <a href="https://github.com/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_11_experimentation_cuped_optimizers_curse.ipynb" target="_blank" rel="noopener">View .ipynb ↗</a>
+  </span>
+</div>
+
 > **Note #11 · Summary.** High-stakes decision systems—promotional targeting, LTV investment, recommendation ranking, and budget allocation—depend on a two-stage pipeline: **estimate** incremental lift cleanly via randomized experiments, then **allocate** finite resources across heterogeneous segments. Both stages harbor subtle statistical traps. In Stage 1 (**Experimentation**), stratified cross-fitted machine-learning covariate adjustment (`ML-CUPED` / `MLRATE`) cuts sampling variance by **`59.6%` (`2.47×` sample-size speedup at $N = 4{,}000$)** while preserving nominal `95%` confidence-interval coverage (`94%` across 100 trials at $N = 600$), whereas fitting an expressive tree baseline *in-sample* collapses `95%` CI coverage to **`9%`**, and adjusting for a post-treatment descendant flips a **`+0.350` true ATE to `-0.386`**. In Stage 2 (**Constrained Optimization**), feeding unbiased segment point estimates directly into a concave budget solver triggers **Smith & Winkler's Optimizer's Curse**—over-predicting lift above even the omniscient oracle (`122.51` vs. `114.28`) while under-delivering out-of-sample (`108.86`, `-11.1%` disappointment). Optimizing **data-driven Empirical-Bayes shrunk, Lower-Confidence-Bound (`EB + LCB`)** curves recovers **`99.3%` of oracle efficiency (`113.43`)**. *(All benchmarks below are synthetic for methodological illustration.)*
 
 ## 1. Stage 1: Variance-Reduced Experimentation (`CUPED`, `CUPAC` & `MLRATE`)

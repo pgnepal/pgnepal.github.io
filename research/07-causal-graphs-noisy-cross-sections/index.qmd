@@ -7,6 +7,14 @@ categories: [Applied ML, Causal Inference, Quantitative Research]
 description: "Causal DAG confounding in cross-sectional networks, standardized Ledoit-Wolf partial-correlation precision graphs, and permutation falsification tests."
 ---
 
+<div class="colab-bar">
+  <span><strong>Runnable Python Lab</strong> · Pre-executed factor-residualized Ledoit–Wolf precision graph &amp; 500-permutation null</span>
+  <span class="colab-bar-links">
+    <a href="https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_07_causal_graphs_noisy_cross_sections.ipynb" target="_blank" rel="noopener"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
+    <a href="https://github.com/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_07_causal_graphs_noisy_cross_sections.ipynb" target="_blank" rel="noopener">View .ipynb ↗</a>
+  </span>
+</div>
+
 > **Note #07 · Summary.** In cross-sectional systems—equities, regional demand grids, or multi-sensor networks—raw pairwise correlations spike toward `1.0` whenever a global shock hits. Treating a raw correlation matrix as a network graph commits a classic **causal confounding error** ($M_t \to R_{i,t}$ and $M_t \to R_{j,t}$). Recovering genuine structural edges requires (1) **factor residualization**, (2) **standardized shrunk precision-matrix estimation**, and (3) **graph permutation nulls** to falsify spurious "network momentum" signals.
 
 ## 1. The Confounder Trap in Raw Correlation Networks

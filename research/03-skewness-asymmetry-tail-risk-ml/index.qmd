@@ -7,6 +7,14 @@ categories: [Applied ML, Quantitative Research, Uncertainty]
 description: "Stylized mathematical model, interactive skewness-mixture simulator, and sample-size boundaries for TabPFN/TabICL vs. GBDTs in tail-risk filtering."
 ---
 
+<div class="colab-bar">
+  <span><strong>Runnable Python Lab</strong> · Pre-executed positive- vs. negative-skew pinball-loss q05 benchmark</span>
+  <span class="colab-bar-links">
+    <a href="https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_03_skewness_asymmetry_tail_risk_ml.ipynb" target="_blank" rel="noopener"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
+    <a href="https://github.com/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_03_skewness_asymmetry_tail_risk_ml.ipynb" target="_blank" rel="noopener">View .ipynb ↗</a>
+  </span>
+</div>
+
 > **Note #03 · Summary.** After building calibrated quantile models ([Note #01](../01-split-conformal-non-stationarity/index.qmd)) and sequential drift kill-switches ([Note #02](../02-anytime-valid-evalues-killswitch/index.qmd)), the natural instinct is to filter out candidates with poor 5th-percentile predictions ($\hat{q}_{0.05}$). Whether that filter *helps* or *destroys* performance depends on **payoff skewness**: lower-tail vetoes improve **negatively skewed** processes, yet systematically amputate the best right-tail outcomes in **positively skewed** processes whose downside is already truncated by a mechanical stop. *(All figures below are generated from stylized synthetic simulations for methodological illustration.)*
 
 ## 1. Two Opposite Payoff Geometries

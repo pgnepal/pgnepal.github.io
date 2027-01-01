@@ -16,7 +16,7 @@ LAB 01 · UNCERTAINTY
 ### Conformal Drift Simulator
 Compare parametric Gaussian intervals, static Split `CQR`, and Adaptive Conformal Inference (`ACI`) under sudden heavy-tailed volatility shocks.
 
-[Launch Conformal Lab →](research/01-split-conformal-non-stationarity/index.qmd#interactive-simulator)
+[Launch Conformal Lab →](research/01-split-conformal-non-stationarity/index.qmd#interactive-simulator) · [Open in Colab ↗](https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_01_split_conformal_non_stationarity.ipynb)
 :::
 
 ::: {.pillar-card}
@@ -26,7 +26,7 @@ LAB 02 · SEQUENTIAL GOVERNANCE
 ### Page-CUSUM E-Detector Kill-Switch
 Compare naive daily $p$-value peeking, plain betting e-processes, and ARL-calibrated Page-CUSUM e-detectors for fail-closed drift detection.
 
-[Launch Kill-Switch Lab →](research/02-anytime-valid-evalues-killswitch/index.qmd#interactive-killswitch)
+[Launch Kill-Switch Lab →](research/02-anytime-valid-evalues-killswitch/index.qmd#interactive-killswitch) · [Open in Colab ↗](https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_02_anytime_valid_evalues_killswitch.ipynb)
 :::
 
 ::: {.pillar-card}
@@ -36,7 +36,7 @@ LAB 03 · SKEWNESS
 ### Skewness vs. `q05` Tail Veto
 Vary regime payoff skewness and watch lower-tail ML vetoes rescue negatively skewed distributions while amputating positive-skew right tails.
 
-[Launch Skewness Lab →](research/03-skewness-asymmetry-tail-risk-ml/index.qmd#lab-skewness)
+[Launch Skewness Lab →](research/03-skewness-asymmetry-tail-risk-ml/index.qmd#lab-skewness) · [Open in Colab ↗](https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_03_skewness_asymmetry_tail_risk_ml.ipynb)
 :::
 
 ::: {.pillar-card}
@@ -46,7 +46,7 @@ LAB 04 · FORENSICS
 ### How Backtests Lie Sandbox
 Start with pure zero-edge Gaussian white noise and toggle `K`-trial selection, alignment leaks, inclusion bias, and friction blindness.
 
-[Launch Forensic Sandbox →](labs/how-backtests-lie.qmd)
+[Launch Forensic Sandbox →](labs/how-backtests-lie.qmd) · [Open in Colab ↗](https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_04_four_silent_ways_backtests_lie.ipynb)
 :::
 
 ::: {.pillar-card}
@@ -56,7 +56,7 @@ LAB 05 · MULTI-STAGE ML
 ### Teacher-Forcing Exposure-Bias Curve
 Visualize why conditioning on ground-truth survival in chained multi-horizon regression inverts shared scale denominators out-of-sample.
 
-[Launch Chaining Lab →](research/05-teacher-forcing-denominator-trap/index.qmd#lab-chain)
+[Launch Chaining Lab →](research/05-teacher-forcing-denominator-trap/index.qmd#lab-chain) · [Open in Colab ↗](https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_05_teacher_forcing_denominator_trap.ipynb)
 :::
 
 ::: {.pillar-card}
@@ -66,7 +66,7 @@ LAB 06 · MULTIPLE TESTING
 ### Global-`K` Deflated Sharpe
 Interactive Bailey & López de Prado (`DSR`) calculator adjusting headline Sharpe for skewness, kurtosis, and cumulative trial count `K`.
 
-[Launch DSR Calculator →](research/06-five-layer-stress-testing-framework/index.qmd#lab-dsr)
+[Launch DSR Calculator →](research/06-five-layer-stress-testing-framework/index.qmd#lab-dsr) · [Open in Colab ↗](https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_06_five_layer_stress_testing_framework.ipynb)
 :::
 
 ::: {.pillar-card}
@@ -76,7 +76,7 @@ LAB 07 · CAUSAL NETWORKS
 ### Confounded vs. Precision Graph
 Inject common macro shocks into a 3-cluster cross-section to compare confounded raw correlations against shrunk residualized partial correlations.
 
-[Launch Network Explorer →](research/07-causal-graphs-noisy-cross-sections/index.qmd#lab-graph)
+[Launch Network Explorer →](research/07-causal-graphs-noisy-cross-sections/index.qmd#lab-graph) · [Open in Colab ↗](https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_07_causal_graphs_noisy_cross_sections.ipynb)
 :::
 
 ::: {.pillar-card}
@@ -86,7 +86,7 @@ LAB 08 · CAPACITY
 ### Finite-Slot Opportunity-Cost Lab
 Discrete-event capacity simulation showing how frequent low-payoff trades block clustered high-convexity arrivals—and how an idle-slot guard helps.
 
-[Launch Capacity Lab →](research/08-portfolio-mechanics-slot-displacement/index.qmd#lab-slots)
+[Launch Capacity Lab →](research/08-portfolio-mechanics-slot-displacement/index.qmd#lab-slots) · [Open in Colab ↗](https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_08_portfolio_mechanics_slot_displacement.ipynb)
 :::
 
 ::: {.pillar-card}
@@ -96,7 +96,7 @@ LAB 09 · CAUSAL DAGs
 ### Good vs. Bad Controls (`R²` Mirage)
 Toggle confounders, mediators, and pre-outcome colliders on an interactive causal DAG and watch holdout `R²` hit `96%` right as treatment sign flips.
 
-[Launch Causal DAG Lab →](research/09-graphical-causal-ml-colliders-mediators/index.qmd#lab-causal-dag)
+[Launch Causal DAG Lab →](research/09-graphical-causal-ml-colliders-mediators/index.qmd#lab-causal-dag) · [Open in Colab ↗](https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_09_graphical_causal_ml_colliders_mediators.ipynb)
 :::
 
 ::: {.pillar-card}
@@ -106,7 +106,7 @@ LAB 10 · CAUSAL GRAPH EPD
 ### Network Halo vs. Cannibalization Solver
 Compare independent `SUTVA` response models, unadjusted dense network regression, and a residualized sparse `Encode–Process–Decode` KKT budget solver.
 
-[Launch EPD Network Lab →](research/10-encode-process-decode-causal-graphs/index.qmd#lab-epd-network)
+[Launch EPD Network Lab →](research/10-encode-process-decode-causal-graphs/index.qmd#lab-epd-network) · [Open in Colab ↗](https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_10_encode_process_decode_causal_graphs.ipynb)
 :::
 
 ::: {.pillar-card}
@@ -116,7 +116,7 @@ LAB 11 · EXPERIMENTATION & ALLOCATION
 ### `CUPED` & The Optimizer's Curse
 Simulate cross-fitted ML variance reduction (`2.5×` A/B speedup) and watch greedy budget solvers chase noisy segments vs. Empirical-Bayes + LCB allocation.
 
-[Launch CUPED & Allocation Lab →](research/11-experimentation-cuped-optimizers-curse/index.qmd#lab-cuped-allocation)
+[Launch CUPED & Allocation Lab →](research/11-experimentation-cuped-optimizers-curse/index.qmd#lab-cuped-allocation) · [Open in Colab ↗](https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_11_experimentation_cuped_optimizers_curse.ipynb)
 :::
 :::
 
@@ -130,6 +130,6 @@ PYTHON TOOLKIT · MIT LICENSE
 ### `quant-eval-gates`
 Dependency-light (`numpy` + `scipy`) Python verification toolkit bundling `deflated_sharpe_ratio`, `ex_top_k_audit`, `inclusion_bias_audit`, `exact_moo_returns`, `block_bootstrap_drawdown`, `walk_forward_correlation`, and `forward_paper_drift_gate`.
 
-[Read Documentation & Full Source →](labs/quant-eval-gates.qmd)
+[Read Documentation & Full Source →](labs/quant-eval-gates.qmd) · [Open in Colab ↗](https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_06_five_layer_stress_testing_framework.ipynb)
 :::
 :::

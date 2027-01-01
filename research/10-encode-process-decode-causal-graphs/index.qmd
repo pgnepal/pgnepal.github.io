@@ -7,6 +7,14 @@ categories: [Causal Inference, Decision Systems, Optimization]
 description: "Why no-interference siloed models and unadjusted dense regressions misallocate budgets under network spillovers—with exact KKT water-filling math, interactive browser solver, and 200-seed Monte Carlo ablation."
 ---
 
+<div class="colab-bar">
+  <span><strong>Runnable Python Lab</strong> · Pre-executed 200-seed Causal Encode–Process–Decode &amp; KKT water-filling ablation</span>
+  <span class="colab-bar-links">
+    <a href="https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_10_encode_process_decode_causal_graphs.ipynb" target="_blank" rel="noopener"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
+    <a href="https://github.com/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_10_encode_process_decode_causal_graphs.ipynb" target="_blank" rel="noopener">View .ipynb ↗</a>
+  </span>
+</div>
+
 > **Note #10 · Summary.** Standard Marketing Mix (`MMM`), uplift, and resource-allocation models evaluate units in **isolated silos**—invoking the no-interference component of Rubin's `SUTVA`. Whenever interventions propagate across an interconnected system of **complements (positive halo)** and **substitutes (negative cannibalization)**, siloed optimizers ignore outgoing network externalities—under-funding halo-generating anchor nodes and over-funding low-net-return substitutes (`8.458 ± 0.460` mean net lift across `200` Monte Carlo trials, underperforming naive `1/P` equal weighting at `9.704`). Conversely, unadjusted dense network regression mistakes shared macro and cohort demand waves for positive spillover (`10.152 ± 0.365`). Structuring estimation as a three-stage Causal **Encode–Process–Decode (`EPD`)** pipeline—cross-fitted confounder orthogonalization, sparse 1-hop directed spillover estimation, and additive net-multiplier KKT optimization—achieves **`11.515 ± 0.225` with data-learned sparse support** (`98.1%` of oracle) and **`11.613 ± 0.130` with prespecified domain topology** (`98.9%` of the `11.740` oracle ceiling, cutting allocation variance by `59%` relative to dense OLS). *(All data, topologies, and parameters below are synthetic and independently constructed for methodological illustration; see [independent disclaimer](../../about.qmd).)*
 
 ## 1. When No-Interference Breaks: Spillovers in Networked Allocation

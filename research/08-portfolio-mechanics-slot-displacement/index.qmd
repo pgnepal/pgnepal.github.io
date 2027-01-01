@@ -7,6 +7,14 @@ categories: [Quantitative Research, Portfolio Construction, Risk Engineering]
 description: "Discrete-event capacity simulation of finite-slot blocking, structural trade-offs in reactive PnL drawdown throttling, and low-turnover drift-band rebalancing."
 ---
 
+<div class="colab-bar">
+  <span><strong>Runnable Python Lab</strong> · Pre-executed discrete-event M=8 finite-slot capacity &amp; Idle-Guard simulator</span>
+  <span class="colab-bar-links">
+    <a href="https://colab.research.google.com/github/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_08_portfolio_mechanics_slot_displacement.ipynb" target="_blank" rel="noopener"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"></a>
+    <a href="https://github.com/pgnepal/pgnepal.github.io/blob/main/notebooks/notes/note_08_portfolio_mechanics_slot_displacement.ipynb" target="_blank" rel="noopener">View .ipynb ↗</a>
+  </span>
+</div>
+
 > **Note #08 · Summary.** Classical portfolio theory assumes frictionless, infinitely divisible capital and stationary covariances. Practical systematic books operate under **discrete concentration limits ($M$ finite slots)**, **clustered opportunity arrivals**, and **non-zero turnover friction**. Under those constraints, three structural mechanics emerge: (1) adding a standalone positive-EV stream can materially lower terminal wealth via **finite-slot blocking**, (2) **reactive equity-curve drawdown throttling** suffers from path-asymmetric rebound starvation, and (3) **low-turnover drift-band rebalancing** avoids covariance-chasing turnover across positive-skew sleeves. *(Simulated figures below illustrate stylized synthetic dynamics.)*
 
 ## 1. Mechanic #1: Finite-Slot Blocking ("The Parking Lot Problem")
